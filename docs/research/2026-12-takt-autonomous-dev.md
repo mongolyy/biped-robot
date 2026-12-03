@@ -310,8 +310,11 @@ provider:
 7. **`AGENTS.md` が読まれるかの確認**（§9）。禁止型の指示は「守った」のか「もともと触らなかった」のか区別できないため、普段は誰もしない無害な目印の指示で判定する。
    - サンドボックスの `AGENTS.md` に、目印の指示（例: 「新しく作るMarkdownファイルの最終行に `<!-- agents-md-canary-7Q3 -->` を入れる」「最終報告の1行目に `AGENTS-CANARY-7Q3` と書く」）を追記し、**コミットする**（TAKTはクローン/worktreeで作業するため、未コミットのファイルは見えない）。目印は `AGENTS.md` 以外（Issue、タスク文、facets）には書かない。
    - `lane-codex` で簡単なタスクを1件実行する（例: `takt --pipeline --task "docs/hello.md を新規作成し、挨拶文を1行書く" --runtime-assignment lane-codex`）。
-   - 判定: 生成ファイルと `.takt/runs/<run>/` に目印があれば読まれている。無ければ、同じリポジトリで `codex exec` を直接実行して切り分ける（Codex自体が読むか、TAKTの起動方法の問題か）。
-   - 確認後、目印の指示を削除し、作られたブランチを消す。
+   - 判定は目印ごとに、それぞれの確認先で行う。どちらかに目印があれば読まれている。
+     - Markdownの目印: TAKTが作ったブランチ上の生成ファイル（例: `docs/hello.md`）の最終行。
+     - 最終報告の目印: Codexの最終応答が保存される場所。[未検証] 保存先は `.takt/runs/<run>/` 配下のレポート（`reports/`）かログ（`logs/`）と見込むが、未確認。最初の実行で `grep -rn "AGENTS-CANARY-7Q3" .takt/runs/<run>/` を実行して特定し、この資料に追記する。
+   - 両方の確認先に目印が無ければ、同じリポジトリで `codex exec` を直接実行して切り分ける（Codex自体が読むか、TAKTの起動方法の問題か）。
+   - 確認後、目印の指示を `AGENTS.md` から削除して**コミットする**（後続のクローンやworktreeに目印が残らないようにするため）。確認用に作られたブランチも消す。
 
 ### Phase 2: takt-ops の最小実装（サンドボックス）
 - `takt-ops`（Python 3.12・uv・pytest）:
