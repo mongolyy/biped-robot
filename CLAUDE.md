@@ -64,7 +64,7 @@
 - docs/research: 技術調査
 - docs/test: 試験仕様・結果
 - docs/bom: 部品・費用管理
-- docs/wbs.md: 作業分解（構造とIssue番号のみ。状態・見積はIssueで管理）
+- docs/wbs.md: 作業分解（構造、フェーズの完了条件、フェーズ単位の参考見積、Issue番号。タスクごとの状態・見積はIssueで管理）
 - docs/development_process.md: 開発プロセス（Issue・PR・レビュー・ラベル・マイルストーン）
 - .claude/agents: 専門家サブエージェント定義
 
