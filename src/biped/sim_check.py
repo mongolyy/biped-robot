@@ -32,7 +32,7 @@ class SimCheckResult:
     steps: int
     episodes: int
     elapsed_sec: float
-    steps_per_sec: float
+    steps_per_sec: float | None  # None when elapsed time could not be measured
     obs_dim: int
     action_dim: int
     all_finite: bool
@@ -69,6 +69,7 @@ def run_sim_check(
             all_finite &= bool(np.all(np.isfinite(obs)) and np.isfinite(reward))
             if terminated or truncated:
                 obs, _ = env.reset()
+                all_finite &= bool(np.all(np.isfinite(obs)))
                 episodes += 1
         elapsed = time.perf_counter() - start
 
@@ -78,7 +79,7 @@ def run_sim_check(
             steps=steps,
             episodes=episodes,
             elapsed_sec=elapsed,
-            steps_per_sec=steps / elapsed if elapsed > 0 else float("inf"),
+            steps_per_sec=steps / elapsed if elapsed > 0 else None,
             obs_dim=int(np.prod(env.observation_space.shape)),
             action_dim=int(np.prod(env.action_space.shape)),
             all_finite=all_finite,
@@ -102,13 +103,14 @@ def main(argv: list[str] | None = None) -> int:
     result = run_sim_check(args.env, args.steps, args.seed, args.render)
 
     if args.json:
-        print(json.dumps({**asdict(result), "ok": result.ok}, ensure_ascii=False))
+        print(json.dumps({**asdict(result), "ok": result.ok}, ensure_ascii=False, allow_nan=False))
     else:
         print(f"env            : {result.env_id} (seed={result.seed})")
         print(f"obs/action dim : {result.obs_dim} / {result.action_dim}")
         print(f"steps/episodes : {result.steps} / {result.episodes}")
         print(f"elapsed        : {result.elapsed_sec:.3f} s")
-        print(f"steps/sec      : {result.steps_per_sec:,.0f}")
+        rate = "n/a" if result.steps_per_sec is None else f"{result.steps_per_sec:,.0f}"
+        print(f"steps/sec      : {rate}")
         print(f"all finite     : {result.all_finite}")
         print(
             f"versions       : python {result.python_version}, "

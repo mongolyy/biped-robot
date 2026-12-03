@@ -54,3 +54,46 @@ def test_run_sim_check_rejects_non_positive_steps():
 def test_cli_returns_zero_on_success(capsys):
     assert main(["--steps", "100", "--json"]) == 0
     assert '"ok": true' in capsys.readouterr().out
+
+
+class _NonFiniteResetEnv(gym.Env):
+    """Every step terminates with a finite observation; resets after the first are NaN."""
+
+    observation_space = gym.spaces.Box(-np.inf, np.inf, shape=(2,), dtype=np.float64)
+    action_space = gym.spaces.Box(-1.0, 1.0, shape=(1,), dtype=np.float32)
+
+    def __init__(self, render_mode=None):
+        self.render_mode = render_mode
+        self._resets = 0
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self._resets += 1
+        value = 0.0 if self._resets == 1 else np.nan
+        return np.full(2, value), {}
+
+    def step(self, action):
+        return np.zeros(2), 0.0, True, False, {}
+
+
+gym.register(id="BipedTestNonFiniteReset-v0", entry_point=_NonFiniteResetEnv)
+
+
+@pytest.mark.parametrize("steps", [1, 3])
+def test_non_finite_reset_observation_fails_check(steps):
+    # steps=1 covers a reset on the final iteration.
+    result = run_sim_check(env_id="BipedTestNonFiniteReset-v0", steps=steps)
+    assert not result.all_finite
+    assert not result.ok
+    assert main(["--env", "BipedTestNonFiniteReset-v0", "--steps", str(steps)]) == 1
+
+
+def test_json_output_is_strict_when_rate_unavailable(monkeypatch, capsys):
+    import json
+
+    import biped.sim_check as sim_check
+
+    monkeypatch.setattr(sim_check.time, "perf_counter", lambda: 0.0)
+    assert main(["--steps", "10", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out, parse_constant=lambda c: pytest.fail(c))
+    assert payload["steps_per_sec"] is None
