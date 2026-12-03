@@ -1,0 +1,60 @@
+# CI: 自動テストと静的解析
+# - Python プロジェクト（pyproject.toml）ができるまでは Python ジョブを省略し、その旨を表示する。
+# - 長時間の学習は CI で実行しない（tests 側で slow marker により分離する）。
+# - ワークフロー・YAML・Markdown の静的解析は CodeRabbit のツール（actionlint 等）に任せる。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (ruff / pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # 描画なしで MuJoCo を使う（描画するテストを追加する場合は見直す）
+      MUJOCO_GL: disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Python project
+        id: detect
+        run: |
+          if [ -f pyproject.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::pyproject.toml がないため Python のチェックを省略しました"
+          fi
+
+      - name: Set up uv
+        if: steps.detect.outputs.present == 'true'
+        uses: astral-sh/setup-uv@v6
+
+      # uv.lock から再構築できることも確認する（要件 F01）
+      - name: Install dependencies
+        if: steps.detect.outputs.present == 'true'
+        run: uv sync --locked
+
+      - name: Ruff (lint)
+        if: steps.detect.outputs.present == 'true'
+        run: uv run ruff check --output-format=github .
+
+      - name: Ruff (format)
+        if: steps.detect.outputs.present == 'true'
+        run: uv run ruff format --check .
+
+      - name: Pytest
+        if: steps.detect.outputs.present == 'true'
+        run: uv run pytest -m "not slow"

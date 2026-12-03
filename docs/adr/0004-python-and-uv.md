@@ -1,4 +1,4 @@
-# ADR-0003 Python 3.12 と uv による依存固定
+# ADR-0004 Python 3.12 と uv による依存固定
 
 - 状態：Proposed
 - 日付：2026-12-03
