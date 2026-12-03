@@ -101,7 +101,7 @@ ADRに限定する。
 | 投入可否 | `agent:ready`（**オーナーだけが付与**）、`agent:hold`、`needs-human` |
 | 担当 | `agent:codex`、`agent:claude`、`agent:split`（設計はClaude、実装はCodex） |
 | 状態 | `agent:queued` → `agent:running` → `agent:pr-open` / `agent:failed` / `agent:waiting-quota` |
-| 判定材料 | `difficulty:easy|hard`、`priority:p0|p1|p2`、`risk:safety`、`risk:hardware`、`type:docs|test|sim|infra` |
+| 判定材料 | `difficulty:easy` / `difficulty:hard`、`priority:p0` / `p1` / `p2`、`risk:safety`、`risk:hardware`、`type:docs` / `test` / `sim` / `infra` |
 
 ### 判定アルゴリズム（LLMを使わず、決定的に判定してクォータを節約する）
 
@@ -117,7 +117,11 @@ ADRに限定する。
    - ラベルが無い場合: `difficulty:easy` または `type:docs|test` なら codex、`difficulty:hard`・`type:sim|infra`・本文が長い（例: 1,500字以上）・チェックリストが多いなら claude。決めきれなければ claude。
 6. **上限の考慮**: 担当プロバイダーがcooldown中なら、もう一方が空いていれば再割当してラベルも付け替える。両方ともcooldown中なら何もしない（待機）。
 7. **投入**: 二重投入チェックを通ったら、レーンのクローンで `takt add --issue N -w biped-simple` を実行し、`agent:queued` を付ける。
-   二重投入チェックの内容: SQLiteに同じIssueの実行中レコードがない、`takt/N/*` ブランチが存在しない、そのIssueにリンクしたopen PRがない。
+   二重投入チェックの内容（拒否するのは「同じIssueの別試行が進行中」の場合だけ）:
+   - SQLiteの `attempts(issue, attempt_no, lane, branch, status)` に、同じIssueで `queued` / `running` の試行がない。
+   - そのIssueにリンクしたopen PRがない。
+   - `takt/N/*` ブランチの存在だけでは拒否しない。終了済みの試行（`failed` / `rate_limited`）のブランチは、SQLiteで試行番号と対応づけて保持する。再投入は新しい試行番号で行い、前回のブランチ名はhandoffコメント（§6）で参照する。SQLiteに記録の無い `takt/N/*` ブランチは手動の作業とみなし、`needs-human` にする。
+   - [未検証] TAKTが新しい試行で前回と同じブランチ名を生成した場合の挙動。PoC Phase 1で確認する。衝突する場合は、pipelineモードで `-b takt/N/a<試行番号>` を明示する。
    [未検証] `takt add --issue` がTTY無しで完結するか。完結しなければ `takt --pipeline --issue N --auto-pr --runtime-assignment <lane>` に切り替える（レーン内で直列実行するので、作業の競合は起きない）。
 
 ---
@@ -197,7 +201,9 @@ provider:
 - TAKTには機能が無いので、reconcilerが `gh project item-edit` でStatusフィールドを更新する（片方向: ラベル → Projects）。
   対応は Ready（`agent:ready`）／Queued／In progress（running）／In review（pr-open）／Blocked（needs-human・waiting-quota）／Done。
 - Doneへの遷移（Issue close・PR merge）は、Projectsの組込みワークフローに任せる。
-- `gh auth refresh -s project` が必要（GraphQL）。PoCのPhase 2で導入し、Phase 1ではラベルだけで運用する。
+- 認証: [事実] fine-grained PATは個人アカウント所有のProjectsにアクセスできない（GitHub Docs「Fine-grained personal access tokens limitations」）。そのため、§10のbotアカウントのclassic PATに `project` スコープを加える。botは対象のProjectにcollaborator（Write）として追加する。Projectをorganization所有に移す方法もあるが、PoCでは採らない。
+  [未検証] GitHub Appのinstallation tokenで、個人所有のProjectsを操作できるか。
+- PoCのPhase 2で導入し、Phase 1ではラベルだけで運用する。
 
 ---
 
@@ -216,7 +222,9 @@ provider:
 ## 10. セキュリティ・権限設計
 
 - **実行ユーザーを分ける**: WSL内に専用ユーザー `agent` を作る。`dialout` グループに入れない（USBシリアル＝実機に触れられない）。usbipdでのアタッチもしない。
-- **GitHub資格情報**: 推奨は**bot用のGitHubアカウント**を作り、biped-robotにWrite権限で招待し、Fine-grained PATを発行する（対象はこのリポジトリのみ。Contents・Issues・Pull requestsはRW、Workflows・Administrationは無し）。
+- **GitHub資格情報**: [事実] fine-grained PATは、個人アカウント所有のリポジトリにcollaboratorとして参加している場合の書き込みに対応していない（GitHub Docs「Fine-grained personal access tokens limitations」）。そのため次のどちらかを使う。
+  - **推奨: bot用GitHubアカウント＋classic PAT**。botをbiped-robotにWrite権限で招待し、classic PATを発行する。スコープは `public_repo`（biped-robotは公開リポジトリ）と、Phase 2で使う `project` だけ。`workflow` スコープは付けないので、`.github/workflows` を変更できない。Administrationに相当する操作は、Write権限では行えない。classic PATはbotがアクセスできる全リポジトリに効くため、botを他のリポジトリに招待しない。有効期限を設定する。
+  - **代替: GitHub App**（個人アカウントにインストール）。対象はbiped-robotのみで、権限はContents・Pull requests・IssuesをRead/write、Metadataをread、Workflows・Administrationは付与しない。installation tokenは1時間で失効するため、更新スクリプトが要る。権限をより細かく絞れる反面、手間が増える。
   mainにはブランチ保護を設定し、PR必須・オーナーのレビュー必須・bypass不可とする。こうするとbotはマージできない。
   オーナー本人のトークンを使うと、自分のPRを自分でマージできてしまうため避ける。
 - **プロバイダー権限**: TAKTの `edit` 権限を上限にする（`full` は使わない）。Claudeは `provider_options.claude.permissions.deny` で `Read(./.env)`・`Read(~/.ssh/**)`・`Read(~/.config/gh/**)` を拒否し、sandboxを有効にする。`allow_git_hooks: false`（既定）。
@@ -293,7 +301,7 @@ provider:
 ## 13. ユーザーに決めてほしい事項（推奨つき）
 
 1. **補完スクリプトの置き場所**: 新規非公開リポジトリ `takt-ops`（推奨）か、biped-robot内の `tools/` か。新規リポジトリは承認を得てから作成する。
-2. **GitHub資格情報**: bot用アカウント＋Fine-grained PAT（推奨）か、本人のトークンか。本人のトークンだと、技術的に自分でマージできてしまう。
+2. **GitHub資格情報**: bot用アカウント＋classic PAT（推奨、§10）か、GitHub Appか、本人のトークンか。本人のトークンだと、技術的に自分でマージできてしまう。
 3. **フォールバック方式**: PoCでは reconciler による再投入（推奨）。並列数の制約を緩めてよいなら、TAKT標準の `switch_chain`。
 4. **稼働時間帯と1日あたりの上限件数**（規約の「ordinary usage」への配慮として）: 例として 23:00〜07:00、1日に各プロバイダー5件まで。
 5. **PoCの開始時期**: ロボット開発の段階1（Walker2dの起動）を先に終えてから始めるか、並行するか。
