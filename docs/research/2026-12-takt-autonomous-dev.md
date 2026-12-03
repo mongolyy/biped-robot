@@ -238,6 +238,7 @@ provider:
 - **正本は引き続き `docs/adr/` と CLAUDE.md**。facetsはそれを読ませる薄い層にする。
   エージェントが新しい設計判断を必要とした場合は、ADRの「提案」ドラフトをPRに含めるところまでとし、承認は人間が行う。
 - `.claude/agents/` は対話でClaude Codeを使うとき用に残す。
+- **Codex向けの入口**: Codexは `CLAUDE.md` ではなく `AGENTS.md` を読む（[推測] 一般的な知識に基づく。OpenAI公式docsはこの環境から読めず未確認）。biped-robotには、`CLAUDE.md` を参照させる薄い `AGENTS.md` を追加済み（Issue #24）。[未検証] TAKTの `codex` provider（Codex SDK経由）で実行したときに、クローン内の `AGENTS.md` が読まれるか。PoC Phase 1の手順7で確認する。読まれない場合、Codexへの指示はfacets（policy）だけが経路になる。
 
 ---
 
@@ -306,6 +307,15 @@ provider:
    - `curl https://api.github.com` や、許可リスト外のホストへの送信が遮断されること。
    - 取得できた場合は、GitHub Appへの切り替えでは取得自体を防げないため、Git操作を別のOSユーザーに分離する方式を採る。
 6. 上限検知の確認: 実際に上限に達したときのログ形式を記録する。意図的に上限まで使うことはしない。自然に到達したときに確認する。
+7. **`AGENTS.md` が読まれるかの確認**（§9）。禁止型の指示は「守った」のか「もともと触らなかった」のか区別できないため、普段は誰もしない無害な目印の指示で判定する。
+   - サンドボックスの `AGENTS.md` に、目印の指示（例: 「新しく作るMarkdownファイルの最終行に `<!-- agents-md-canary-7Q3 -->` を入れる」「最終報告の1行目に `AGENTS-CANARY-7Q3` と書く」）を追記し、タスクの基底ブランチ（`base_branch`）に**コミットする**（TAKTは基底ブランチからクローンを作るため、未コミットの変更や別ブランチのコミットは見えない）。実行前に、`.takt/tasks.yaml` の `base_branch` が目印のコミットを含むことを確認する。目印は `AGENTS.md` 以外（Issue、タスク文、facets）には書かない。
+   - 本番運用（§3）と同じく**クローン内で**実行する。タスクの `worktree` を省略すると現在のディレクトリで実行され [事実: task-management.md]、pipelineもworktree指定が無い場合はクローンを作らない [事実: `src/features/pipeline/execute.ts` の `createWorktree`]。`takt run` は待機中のタスクをすべて実行する [事実: task-management.md] ので、実行前に `takt list --non-interactive` で待機タスクを確認し、手順4などで残った不要なタスクは削除する（意図しないPR作成や利用枠の消費を防ぐため）。そのうえで `worktree: true` のタスクとしてキューに入れ（`takt_enqueue_task` は `worktree` の既定が `true`）、`lane-codex` のクローンで `takt run --runtime-assignment lane-codex` を実行する。タスク文の例: 「docs/hello.md を新規作成し、挨拶文を1行書く」。
+   - 実行後、`takt list --non-interactive --format json` で、そのタスクの `worktreePath`（JSON出力のキー名。[事実: `src/infra/task/listSerializer.ts`]）が記録されていること（クローン内で実行されたこと）を確認する。判定に使うのは `completed` のタスクだけとする。`failed`・`exceeded` などそれ以外の状態は、`worktreePath` の有無にかかわらず「未検証（未完了）」として記録し、判定には使わない（クローン作成の失敗や、目印を出す工程の前での停止があり得るため）。`completed` で `worktreePath` が無い場合に限り、結果を「プロジェクト直下で読まれるか」の判定として扱い、クローン内の判定とは分けて記録する。
+   - 判定は目印ごとに、それぞれの確認先で行う。クローン内の実行でどちらかに目印があれば「クローン内で読まれている」と判定する。
+     - Markdownの目印: TAKTが作ったブランチ上の生成ファイル（例: `docs/hello.md`）の最終行。
+     - 最終報告の目印: Codexの最終応答が保存される場所。[未検証] 保存先は `.takt/runs/<run>/` 配下のレポート（`reports/`）かログ（`logs/`）と見込むが、未確認。最初の実行で `grep -rn "AGENTS-CANARY-7Q3" .takt/runs/<run>/` を実行して特定し、この資料に追記する。
+   - 両方の確認先に目印が無ければ、同じリポジトリで `codex exec` を直接実行して切り分ける（Codex自体が読むか、TAKTの起動方法の問題か）。
+   - 確認後、目印の指示を `AGENTS.md` から削除して**コミットする**（後続のクローンやworktreeに目印が残らないようにするため）。確認用に作られたブランチも消す。
 
 ### Phase 2: takt-ops の最小実装（サンドボックス）
 - `takt-ops`（Python 3.12・uv・pytest）:
