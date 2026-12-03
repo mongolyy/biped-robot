@@ -93,8 +93,12 @@ def run_sim_check(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="MuJoCo simulation smoke check (T01)")
-    parser.add_argument("--env", default=DEFAULT_ENV_ID, help="Gymnasium environment id")
-    parser.add_argument("--steps", type=int, default=1000, help="number of steps to run")
+    parser.add_argument(
+        "--env", default=DEFAULT_ENV_ID, help="Gymnasium environment id"
+    )
+    parser.add_argument(
+        "--steps", type=int, default=1000, help="number of steps to run"
+    )
     parser.add_argument("--seed", type=int, default=0, help="random seed")
     parser.add_argument("--render", action="store_true", help="show a viewer window")
     parser.add_argument("--json", action="store_true", help="print result as JSON")
@@ -103,7 +107,11 @@ def main(argv: list[str] | None = None) -> int:
     result = run_sim_check(args.env, args.steps, args.seed, args.render)
 
     if args.json:
-        print(json.dumps({**asdict(result), "ok": result.ok}, ensure_ascii=False, allow_nan=False))
+        print(
+            json.dumps(
+                {**asdict(result), "ok": result.ok}, ensure_ascii=False, allow_nan=False
+            )
+        )
     else:
         print(f"env            : {result.env_id} (seed={result.seed})")
         print(f"obs/action dim : {result.obs_dim} / {result.action_dim}")
