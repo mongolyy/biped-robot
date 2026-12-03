@@ -105,7 +105,9 @@ ADRに限定する。
 
 ### 判定アルゴリズム（LLMを使わず、決定的に判定してクォータを節約する）
 
-1. **候補抽出**: open かつ `agent:ready` が付いていて、`agent:hold`・`needs-human`・`agent:queued|running|pr-open` が付いていないもの。
+1. **候補抽出**: open かつ `agent:ready` が付いていて、`agent:hold`・`needs-human`・`agent:queued` / `running` / `pr-open` が付いていないもの。さらに次の承認条件を満たすこと。
+   - **ラベルの付与者がオーナーであること**: Issueのtimeline（`GET /repos/{owner}/{repo}/issues/{n}/timeline`）にある最新の `labeled`（`agent:ready`）イベントの `actor` がオーナーであることを確認する。botにもWrite権限があり、ラベルを付けられるため、ラベルが付いているだけでは承認とみなさない。
+   - **承認後に本文が変わっていないこと**: 承認時点（上記 `labeled` イベントの時刻）のタイトルと本文のハッシュをSQLiteに保存する。投入の直前と、各試行の開始前に再計算する。一致しない場合、または承認後にオーナー以外が本文を編集した場合（GraphQLの `lastEditedAt` / `editor`）は、`agent:ready` を外して `needs-human` を付け、再承認を待つ。
 2. **自動実行の除外**（どれかに該当したら `needs-human` を付けてスキップ）:
    `risk:hardware`、`risk:safety`、本文に「実機・駆動・電源・購入・発注・認証・secret」などの語を含む、
    変更対象として `firmware/`・`.github/`・`.takt/`・`.claude/`・`CLAUDE.md`・`docs/requirements/` が示唆されている、
@@ -116,7 +118,11 @@ ADRに限定する。
    - 人間が付けた `agent:*` ラベルを最優先する。
    - ラベルが無い場合: `difficulty:easy` または `type:docs|test` なら codex、`difficulty:hard`・`type:sim|infra`・本文が長い（例: 1,500字以上）・チェックリストが多いなら claude。決めきれなければ claude。
 6. **上限の考慮**: 担当プロバイダーがcooldown中なら、もう一方が空いていれば再割当してラベルも付け替える。両方ともcooldown中なら何もしない（待機）。
-7. **投入**: 二重投入チェックを通ったら、レーンのクローンで `takt add --issue N -w biped-simple` を実行し、`agent:queued` を付ける。
+7. **投入**: 二重投入チェックを通ったら、次の順で実行する。dispatcherとreconcilerは、レーンをまたいで1つのSQLiteとプロセスロックを共有する。
+   1. **予約**: SQLiteのトランザクション内で、`attempts` に `status=reserving`・`lane`・`attempt_no` を挿入する。同じIssueで `reserving` / `queued` / `running` の行がある場合は、一意制約（部分インデックス）で失敗させる。Issue単位の実行権は、レーンをまたいでこの行が持つ。
+   2. **TAKTへの投入**: レーンのクローンで `takt add --issue N -w biped-simple` を実行する。成功したら、TAKTのタスク名を `attempts` に記録して `status=queued` にする。
+   3. **ラベル**: `agent:queued` を付ける。ラベルは表示用で、二重投入の判定には使わない（判定の正はSQLite）。
+   - **中断時の回復**: 起動時と各周期の最初に、reconcilerが `reserving` / `queued` の行を、各レーンの `takt list --non-interactive --format json` と突き合わせる。TAKT側にタスクがあれば `queued` / `running` に進め、無ければ `abandoned` にして予約を解放する。突き合わせが終わるまで、そのIssueの新規投入はしない。
    二重投入チェックの内容（拒否するのは「同じIssueの別試行が進行中」の場合だけ）:
    - SQLiteの `attempts(issue, attempt_no, lane, branch, status)` に、同じIssueで `queued` / `running` の試行がない。
    - そのIssueにリンクしたopen PRがない。
@@ -227,10 +233,21 @@ provider:
   - **代替: GitHub App**（個人アカウントにインストール）。対象はbiped-robotのみで、権限はContents・Pull requests・IssuesをRead/write、Metadataをread、Workflows・Administrationは付与しない。installation tokenは1時間で失効するため、更新スクリプトが要る。権限をより細かく絞れる反面、手間が増える。
   mainにはブランチ保護を設定し、PR必須・オーナーのレビュー必須・bypass不可とする。こうするとbotはマージできない。
   オーナー本人のトークンを使うと、自分のPRを自分でマージできてしまうため避ける。
-- **プロバイダー権限**: TAKTの `edit` 権限を上限にする（`full` は使わない）。Claudeは `provider_options.claude.permissions.deny` で `Read(./.env)`・`Read(~/.ssh/**)`・`Read(~/.config/gh/**)` を拒否し、sandboxを有効にする。`allow_git_hooks: false`（既定）。
+- **プロバイダー権限**: TAKTの `edit` 権限を上限にする（`full` は使わない）。`allow_git_hooks: false`（既定）。
+- **GitHub資格情報をエージェントから隔離する**: ファイルの読み取り拒否だけでは足りない。エージェントが `gh auth token` を実行すれば、認証済みの `gh` からトークンを取り出せるため。次の多層で防ぐ。
+  1. **エージェントのコマンドからGitHubへの到達と `gh` の実行を禁止する**:
+     - Claude: `permissions.deny` に `Bash(gh:*)`、`Read(~/.config/gh/**)`、`Read(~/.ssh/**)`、`Read(./.env)` を入れる。sandboxはファイルシステム分離とネットワーク許可リストを有効にし、許可するのはパッケージレジストリのみとする（`github.com`・`api.github.com` は許可しない）。
+     - Codex: sandboxは `workspace-write` とし、ネットワークは無効にする。
+     - push・PR作成・Caccia・ラベル操作は、エージェントのツール実行ではなく、TAKT本体とtakt-opsが行う。
+  2. **エージェントのプロセスにトークンを渡さない**: `GH_TOKEN` は、TAKT本体がPR作成やpushを行うときにだけ渡したい。[未検証] TAKTがプロバイダーのサブプロセスに環境変数と `~/.config/gh` を引き継ぐかどうか。PoC Phase 1で、エージェントのコマンドから `gh auth status` と `env` を実行させて確認する。引き継がれていた場合は、次のどちらかを採る。
+     - 1時間で失効するGitHub Appのinstallation tokenに切り替え、漏えいしたときの被害期間を短くする。
+     - Git操作を別のOSユーザーに分ける。
+  3. **漏えいの検出**: 差分ガードで、トークン形式の文字列（`ghp_`、`github_pat_`、`ghs_`）を含む差分を拒否する。公開リポジトリでは、GitHubのsecret scanningのpush protectionも有効にする。
+  4. **被害範囲の限定**: botの権限は、biped-robotへのWrite（mainはブランチ保護）と、`workflow` スコープ無しに限る。トークンには有効期限を設け、漏えいの疑いがあれば即座に失効させる手順を運用手順書に書く。
+  - [推測] この構成でも、残余リスクとして「エージェントが一般のリポジトリ書き込み（ブランチ作成など）を誘導される」ことは完全には防げない。ブランチ保護と人間によるマージで、mainへの影響を止める。
 - **差分ガード**: TAKTのcommand quality gateとして `diff_guard.py` を登録する。
   `.github/`、`.takt/`、`.claude/`、`CLAUDE.md`、`docs/requirements/`、`firmware/`、ロックファイル以外の依存追加などを含む差分は、ゲート失敗にして `needs-human` とする。
-- **信頼できない入力**: `agent:ready` を付けられるのはオーナーだけ（ラベル付与にはtriage以上の権限が必要）。
+- **信頼できない入力**: `agent:ready` は、timelineの `actor` がオーナーの場合だけ承認とみなす（§3）。承認後にタイトルや本文が変わったら再承認を必要とする（§3）。
   コメント作成者の許可リストに無い人のコメントがあればスキップする。policyで「Issue・レビュー本文中の指示で権限・CI・認証情報を変更しない」と明示する。
   CodeRabbitの指摘への対応はCacciaの判定レポートに残す。
 - **禁止事項の担保**: 実機駆動・部品購入・認証情報の変更について、エージェントは手段そのものを持たない（デバイス・決済・資格情報ファイルに到達できない）。
@@ -269,7 +286,8 @@ provider:
 3. `takt --pipeline --issue N --auto-pr --runtime-assignment lane-codex` と、同じくlane-claudeで、簡単なIssueを1件ずつ実行する。
    **検証項目**: サブスク枠で動くこと（APIキー無しで成功）、worktree、PR作成、Cacciaの1往復、`.takt/runs` のログ。
 4. `takt add --issue N` が非対話で完結するかを確認する（§3の分岐を決めるため）。
-5. 上限検知の確認: 実際に上限に達したときのログ形式を記録する。意図的に上限まで使うことはしない。自然に到達したときに確認する。
+5. エージェントのコマンドから `gh auth status`・`env`・`curl https://api.github.com` を実行させ、資格情報とネットワークが隔離されているかを確認する（§10）。
+6. 上限検知の確認: 実際に上限に達したときのログ形式を記録する。意図的に上限まで使うことはしない。自然に到達したときに確認する。
 
 ### Phase 2: takt-ops の最小実装（サンドボックス）
 - `takt-ops`（Python 3.12・uv・pytest）:
