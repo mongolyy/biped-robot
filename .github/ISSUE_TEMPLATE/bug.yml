@@ -1,0 +1,42 @@
+name: 不具合
+description: シミュレーション・学習・実機・ツールの不具合
+title: "[不具合] "
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 現象
+      description: 何が起きたか。期待した動作との違い。
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 再現手順と条件
+      description: 再現性のため、Git commit、設定ファイル、seed、モデル版、実行環境（WSL2 / Windows / 実機）を書く（要件 F08）。
+      value: |
+        - Git commit:
+        - 設定・seed:
+        - 実行環境:
+        - 手順:
+    validations:
+      required: true
+
+  - type: dropdown
+    id: safety
+    attributes:
+      label: 安全への影響
+      options:
+        - なし（シミュレーション・ツールのみ）
+        - あり（実機の動作・電源・停止に関係する）
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ・証拠
+      description: エラーメッセージ、ログのパス、動画など。
+      render: text
