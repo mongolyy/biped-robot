@@ -3,11 +3,11 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 
 def group_rss_kib(group):
@@ -32,8 +32,9 @@ def main():
 
     env = dict(os.environ, JAX_PLATFORMS="cpu", CUDA_VISIBLE_DEVICES="")
     start = time.monotonic()
-    process = subprocess.Popen(args.command, env=env, start_new_session=True,
-                               stdout=sys.stderr)
+    process = subprocess.Popen(
+        args.command, env=env, start_new_session=True, stdout=sys.stderr
+    )
     peak = 0
     try:
         while True:
@@ -47,9 +48,17 @@ def main():
         os.killpg(process.pid, signal.SIGKILL)
         process.wait()
         raise
-    print(json.dumps(dict(backend=args.backend, command=args.command,
-                          elapsed_s=time.monotonic() - start,
-                          sampled_peak_group_rss_kib=peak, exit_code=status)))
+    print(
+        json.dumps(
+            {
+                "backend": args.backend,
+                "command": args.command,
+                "elapsed_s": time.monotonic() - start,
+                "sampled_peak_group_rss_kib": peak,
+                "exit_code": status,
+            }
+        )
+    )
     return status if status >= 0 else 128 - status
 
 
