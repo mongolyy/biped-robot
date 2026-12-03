@@ -10,9 +10,9 @@ from biped.sim_check import DEFAULT_ENV_ID, main, run_sim_check
 def test_walker2d_reset_and_step():
     env = gym.make(DEFAULT_ENV_ID)
     try:
-        obs, info = env.reset(seed=0)
+        obs, _info = env.reset(seed=0)
         assert env.observation_space.contains(obs)
-        obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
+        obs, reward, terminated, truncated, _info = env.step(env.action_space.sample())
         assert obs.shape == env.observation_space.shape
         assert np.all(np.isfinite(obs))
         assert np.isfinite(reward)
@@ -91,9 +91,11 @@ def test_non_finite_reset_observation_fails_check(steps):
 def test_json_output_is_strict_when_rate_unavailable(monkeypatch, capsys):
     import json
 
-    import biped.sim_check as sim_check
+    from biped import sim_check
 
     monkeypatch.setattr(sim_check.time, "perf_counter", lambda: 0.0)
     assert main(["--steps", "10", "--json"]) == 0
-    payload = json.loads(capsys.readouterr().out, parse_constant=lambda c: pytest.fail(c))
+    payload = json.loads(
+        capsys.readouterr().out, parse_constant=lambda c: pytest.fail(c)
+    )
     assert payload["steps_per_sec"] is None
