@@ -14,4 +14,4 @@ ADR-0010 に従い、ライセンスを確認した流用元を改変せずに�
 git submodule update --init third_party/open_duck_mini
 ```
 
-ライセンス未確認の Open Duck 関連リポジトリ（Playground、Runtime、reference motion generator）は、作者の確認が終わるまでここに置かない。
+ライセンスがリポジトリ単位で未確認の Open Duck 関連リポジトリ（Playground、Runtime、reference motion generator）はここに置かない。

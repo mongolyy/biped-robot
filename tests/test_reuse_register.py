@@ -87,6 +87,14 @@ def test_unconfirmed_assets_are_listed():
         assert f"| {asset_id} |" in text
 
 
+def test_register_does_not_ask_for_outreach():
+    text = REGISTER.read_text(encoding="utf-8")
+    assert "作者への確認方法" not in text
+    assert "送付用の英文" not in text
+    assert "antoine.pirrone@gmail.com" not in text
+    assert "discord.gg" not in text
+
+
 def test_license_file_when_submodule_is_checked_out():
     license_path = ROOT / SUBMODULE / "LICENSE"
     if not license_path.is_file():
