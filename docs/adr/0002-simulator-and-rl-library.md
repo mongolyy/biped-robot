@@ -19,3 +19,7 @@ MuJoCo（CPU）＋ Gymnasium ＋ Stable-Baselines3 PPO を使い、SubprocVecEnv
 
 ## 出典
 https://mujoco.readthedocs.io/en/stable/mjx.html , https://stable-baselines3.readthedocs.io/
+
+## P7 の判断条件
+
+承認済みの変更提案 P7 に従い、フェーズ4で Open Duck Playground の CPU 学習と SB3 PPO 移植案を比較する。[測定手順と結果欄](../test/learning-platform.md)に NucBox の実測値と移植工数を記録し、オーナーの判断後に採用案と状態を更新する。
