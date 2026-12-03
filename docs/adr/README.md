@@ -15,5 +15,6 @@
 | 0009 | サーボ候補（STS3215）と部品確定ゲート | Proposed |
 | 0010 | OSS資産の再利用方針 | Accepted（条件付き） |
 | 0011 | GitHub中心の開発プロセスとCodeRabbitによる独立レビュー | Proposed |
+| 0012 | TAKTによる自律開発基盤の採用 | Proposed（PoC前） |
 
 状態：Proposed → Accepted / Rejected → （置き換え時）Superseded by NNNN
