@@ -67,6 +67,7 @@
 - docs/wbs.md: 作業分解（構造、フェーズの完了条件、フェーズ単位の参考見積、Issue番号。タスクごとの状態・見積はIssueで管理）
 - docs/development_process.md: 開発プロセス（Issue・PR・レビュー・ラベル・マイルストーン）
 - .claude/agents: 専門家サブエージェント定義
+- AGENTS.md: Codex など CLAUDE.md を読まないエージェント向けの入口。本書を参照させ、内容は複製しない
 
 ディレクトリは必要になった時点で作成する。
 
