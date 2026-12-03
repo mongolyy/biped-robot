@@ -8,9 +8,9 @@
 
 1. uv をインストールする（未導入の場合）
 
-   ```bash
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   ```
+   公式のインストール手順に従う：https://docs.astral.sh/uv/getting-started/installation/
+
+   インストール後、`uv --version` が表示されることを確認する。
 
 2. リポジトリを取得し、依存関係を uv.lock どおりに導入する（Python 3.12 も uv が自動で用意する）
 
