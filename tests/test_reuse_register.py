@@ -27,26 +27,32 @@ def _cells(row_id: str) -> list[str]:
     raise AssertionError(f"{row_id} row not found in {REGISTER}")
 
 
+def _rev_parse(spec: str) -> str | None:
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", spec],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip()
+
+
 def _gitlink_sha() -> str:
-    """Commit recorded for the submodule. HEAD after commit, index before it."""
-    head = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", f"HEAD:{SUBMODULE}"],
-        cwd=ROOT,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if head.returncode == 0:
-        return head.stdout.strip()
-    indexed = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", f":{SUBMODULE}"],
-        cwd=ROOT,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert indexed.returncode == 0, indexed.stderr
-    return indexed.stdout.strip()
+    """SHA of the submodule gitlink.
+
+    The index is checked first so a staged pin is compared with the register
+    before it is committed. A clean checkout stores the same SHA in the index
+    and in HEAD.
+    """
+    indexed = _rev_parse(f":{SUBMODULE}")
+    if indexed is not None:
+        return indexed
+    head = _rev_parse(f"HEAD:{SUBMODULE}")
+    assert head is not None, f"gitlink not found: {SUBMODULE}"
+    return head
 
 
 def test_register_records_full_commits():
