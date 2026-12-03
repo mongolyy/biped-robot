@@ -57,13 +57,26 @@
 
 ## ドキュメント管理
 
-- docs/requirements: 要件管理
+- docs/biped_requirements.md・docs/biped_basic_design.md: 要件定義書・基本設計書（最上位文書）
+- docs/requirements: 要件管理（要件の詳細化・変更履歴）
 - docs/design: 詳細設計
-- docs/adr: 設計判断記録
+- docs/adr: 設計判断記録。`0000-template.md` を複製し、連番で作成する
 - docs/research: 技術調査
 - docs/test: 試験仕様・結果
 - docs/bom: 部品・費用管理
 - docs/wbs.md: 開発計画・進捗
+- .claude/agents: 専門家サブエージェント定義
+
+ディレクトリは必要になった時点で作成する。
+
+## サブエージェント
+
+- 導入方針は ADR-0001 に従い、開発フェーズに合わせて段階的に追加する。
+- 現在: safety-reviewer（安全レビュー）、researcher（技術調査）。
+- 安全停止・電源・通信断・可動域・試験手順に関わる変更は safety-reviewer でレビューする。
+- サブエージェントの出力は参考意見とし、メインのエージェントが統合する。重要な判断はユーザーの承認を得てADRに記録する。
+- 実機駆動の許可・電源操作はサブエージェントに委任しない。
+- 定型の手順はサブエージェントではなく skills として作成する。
 
 ## コミュニケーション
 
