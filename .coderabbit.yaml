@@ -1,0 +1,205 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit 設定（スキーマ V2）
+# - 役割分担: Claude Code が設計・実装・テスト・PR作成、CodeRabbit が独立レビュー、
+#   人間（リポジトリ所有者）が最終承認とマージを行う。
+# - CodeRabbit はコードを書き換えない（finishing_touches を無効化）、自動承認しない。
+# - 確認した公式資料（2026-12-03 取得）:
+#   https://docs.coderabbit.ai/configuration/file
+#   https://docs.coderabbit.ai/reference/configuration
+#   https://docs.coderabbit.ai/schema/schema.v2.json
+# - V3 は GitHub Cloud 向けのオプトイン方式。キー検証用の公開スキーマがあり
+#   パス別指示を1ファイルにまとめられる V2 を採用する。
+
+language: ja-JP
+tone_instructions: >-
+  個人開発のロボット研究です。簡潔な日本語で、指摘には根拠（要件ID・設計書の該当章・公式資料）と
+  重要度を添えてください。事実・推測・未検証事項を区別し、好みの問題は指摘しないでください。
+
+reviews:
+  profile: chill
+  # 自動承認・変更要求はしない。最終承認とマージは人間が行う。
+  auto_approvals:
+    enabled: false
+  high_level_summary: true
+  review_status: true
+  commit_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  estimate_code_review_effort: true
+  suggested_reviewers: false
+  in_progress_fortune: false
+  poem: false
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+    ignore_title_keywords:
+      - "WIP"
+
+  # 否定パターンのみを使う（肯定パターンを書くと許可リストになり、他のファイルがレビュー対象外になる）。
+  path_filters:
+    - "!**/uv.lock"
+    - "!runs/**"
+    - "!**/*.zip"
+    - "!**/*.stl"
+    - "!**/*.step"
+    # 流用元のコード・資産（ADR-0010）はそのままレビューしない。出所の記録は docs/research/reuse-register.md で確認する
+    - "!third_party/**"
+
+  path_instructions:
+    - path: "**/*.py"
+      instructions: |
+        - 新しい依存関係の追加には理由が必要。標準ライブラリや既存依存で足りる場合は指摘する。
+        - 角度は rad、時間は s を基本とし、単位変換の箇所が明示されているか確認する。
+        - 乱数はグローバル状態に依存せず、seed を受け取る設計か確認する。
+        - 例外の握りつぶし、NaN/inf の未検査、ハードコードされた絶対パスを指摘する。
+        - OSS からコードを流用した場合、出所・commit・ライセンスが docs/research/reuse-register.md に
+          記録されているか（ADR-0010）。
+
+    - path: "src/biped/envs/**"
+      instructions: |
+        Gymnasium 環境・物理シミュレーションの観点で確認する。
+        - Gymnasium API の遵守: reset(seed=...) で self.np_random を使う、step は
+          (obs, reward, terminated, truncated, info) を返す、時間上限は truncated、転倒等は terminated。
+        - 観測・行動の次元・順序・単位が、承認済みの基本設計書・ADRの定義と一致するか。
+          自由度（12 か 10、ADR-0005）や観測・行動の定義（変更提案 P5）は承認待ちのため、
+          未承認の定義を前提にしたコードは、その旨が PR に書かれているか確認する。
+        - 物理周期と制御周期（基本設計書の案は 2ms と 20ms、frame_skip=10）の整合。
+        - 報酬項の各係数と意図が説明されているか。報酬の抜け道（静止・振動で報酬を稼ぐ等）がないか。
+        - 行動の可動域・変化率制限が実機の制限と同じ値・同じ箇所で定義されているか（Sim-to-Real）。
+        - ドメインランダム化の範囲が実測値や根拠に基づくか。
+
+    - path: "models/**"
+      instructions: |
+        MJCF（MuJoCo モデル）の観点で確認する。
+        - 質量・慣性が正で物理的に妥当か。CAD・部品表と値の出所が記録されているか。
+        - 関節可動域（range）がサーボと機構の物理的限界の内側か。単位（rad/deg）の指定を確認する。
+        - アクチュエータの ctrlrange / forcerange がサーボの連続定格トルクを超えていないか
+          （シミュレーションだけで歩ける過大なトルクになっていないか）。
+        - 接触・摩擦・timestep・damping・armature の設定が安定性と実機の差に配慮しているか。
+        - 関節名・順序が src/biped/control/ の関節マッピングと一致するか。
+
+    # 同じ指示を3つのパスに適用する（YAMLアンカー）
+    - path: "src/biped/train.py"
+      instructions: &rl_instructions |
+        強化学習と再現性（要件 F02・F08）の観点で確認する。
+        - run ごとに run_id、Git commit、設定、seed、依存関係、モデル版、開始・終了時刻を保存しているか。
+        - 評価は学習と別の seed で独立10試行（基本設計書 2章「評価」）。報酬の高さだけで合格としていないか。
+        - VecNormalize 等の正規化統計をモデルと一緒に保存・読込しているか。
+        - CPU 学習が前提（GPU 前提のコードや device 指定がないか）。並列数・ステップ数は設定ファイルで管理。
+        - 大容量の成果物を Git 管理下に置いていないか（runs/ は Git 対象外）。
+    - path: "src/biped/evaluate.py"
+      instructions: *rl_instructions
+    - path: "configs/**"
+      instructions: *rl_instructions
+
+    - path: "src/biped/control/**"
+      instructions: |
+        実機ホスト側の制御の観点で確認する。
+        - 方策出力から関節目標角への変換で、可動域と変化率の制限が必ずかかるか。NaN・範囲外の値を送らないか。
+        - 観測の構成・順序・単位・正規化がシミュレーションと一致しているか。
+        - 制御周期（50Hz 目標、要件 N03）を守れない場合の扱いと、その計測・ログがあるか。
+
+    - path: "src/biped/hardware/**"
+      instructions: |
+        実機通信の観点で確認する（要件 F05・F06）。
+        - フレームに種別・版・連番・長さ・CRC があり、受信側で検証してから使っているか。
+        - 通信断・タイムアウトの検知があり、検知時に安全停止へ移る経路があるか（100ms 目標）。
+        - 制御ループ内にブロッキング処理や無制限の待ちがないか。
+        - ログに単調増加時刻・連番・観測・指令・異常を記録しているか。ポート名等をハードコードしていないか。
+
+    - path: "firmware/**"
+      instructions: |
+        組み込み制御と安全性の観点で厳しめに確認する（要件 F06・N04、基本設計書 3章「安全設計」）。
+        構成（ESP32 か、Raspberry Pi 上のランタイムか）は変更提案 P6 で承認待ち。どちらでも以下を確認する。
+        - 状態機械は承認済みの設計に従う（基本設計書の案は DISARMED → READY → ACTIVE → FAULT）。
+          電源投入・リセット直後はトルクOFF（DISARMED）。FAULT からは手動確認・再初期化まで再駆動しないこと。
+        - watchdog、通信断検知、範囲外指令・過熱・過電流で安全停止すること。CRC 検証前に指令を使わないこと。
+        - 周期処理の実行時間・ジッタ、割り込み内の処理量、制御ループ内の動的メモリ確保、整数オーバーフロー。
+        - 非常停止はソフトウェアに依存せず駆動電源を遮断する設計であり、ソフトウェアでその前提を崩していないか。
+
+    - path: "tests/**"
+      instructions: |
+        - テストは決定的か（seed 固定、時刻・乱数に依存しない）。
+        - CI で長時間の学習を回していないか。長いものは marker で分け、CI では短時間の確認に留める。
+        - 実装の変更に対応するテストがあるか。安全に関わる処理（制限・異常検知・状態遷移）は境界値を確認する。
+
+    - path: "docs/**"
+      instructions: |
+        - 要件ID（F01〜F08、F07a/F07b、N01〜N05）・試験IDの参照が正しく、要件定義書・基本設計書と矛盾しないか。
+        - 変更提案（docs/requirements/change_proposal_v0.2.md）で未承認の内容を、確定事項として本文に書いていないか。
+        - 事実・推測・未検証事項が区別されているか。未検証の結果を成功として書いていないか。
+        - ADR は docs/adr/0000-template.md の項目（状態、選択肢、決定、理由、影響、検証方法と結果）を満たすか。
+
+    - path: "docs/test/**"
+      instructions: |
+        - 試験結果に日付、Git commit、条件（電源、支持具の有無、設定、seed）、判定基準、実施者が記録されているか。
+        - 実機の駆動試験に、人間の承認と立会いの記録があるか。
+
+    - path: ".github/workflows/**"
+      instructions: |
+        - permissions は最小限か（既定は contents: read）。秘密情報をログに出していないか。
+        - CI の実行時間が個人開発で許容できる範囲か（長時間の学習を CI で回さない）。
+
+  # CodeRabbit にコードを書き換えさせない（修正は Claude Code が行う）。
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+
+  # プランによっては使えない（公式資料: Essentials 以上）。使えない場合は無視される想定（未検証）。
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+    title:
+      mode: warning
+    description:
+      mode: warning
+    issue_assessment:
+      mode: warning
+
+  tools:
+    ruff:
+      enabled: true
+    markdownlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    gitleaks:
+      enabled: true
+    cppcheck:
+      enabled: true
+    clang:
+      enabled: true
+    github-checks:
+      enabled: true
+    # 日本語文書で誤検知が多いため無効化
+    languagetool:
+      enabled: false
+
+chat:
+  auto_reply: true
+  art: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    # CLAUDE.md は既定で読み込まれる。要件定義書・基本設計書をコードのレビュー基準として追加する。
+    filePatterns:
+      - files: "docs/requirements/biped_requirements.md, docs/design/biped_basic_design.md"
+        applyTo: "src/**, models/**, configs/**, firmware/**, tests/**"
+  learnings:
+    scope: local

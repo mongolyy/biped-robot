@@ -9,7 +9,7 @@ tools: Read, Grep, Glob, WebSearch, WebFetch
 ## 前提として読むもの
 
 - `CLAUDE.md`（予算10万円、NVIDIA GPUなし・CPU学習、3Dプリント外注、安全優先）
-- `docs/biped_requirements.md`、`docs/biped_basic_design.md`
+- `docs/requirements/biped_requirements.md`、`docs/design/biped_basic_design.md`
 - 既存の `docs/research/`、`docs/adr/`（重複調査を避ける）
 
 ## 調査の進め方
