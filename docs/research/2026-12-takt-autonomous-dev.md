@@ -238,6 +238,7 @@ provider:
 - **正本は引き続き `docs/adr/` と CLAUDE.md**。facetsはそれを読ませる薄い層にする。
   エージェントが新しい設計判断を必要とした場合は、ADRの「提案」ドラフトをPRに含めるところまでとし、承認は人間が行う。
 - `.claude/agents/` は対話でClaude Codeを使うとき用に残す。
+- **Codex向けの入口**: Codexは `CLAUDE.md` ではなく `AGENTS.md` を読む（[推測] 一般的な知識に基づく。OpenAI公式docsはこの環境から読めず未確認）。biped-robotには、`CLAUDE.md` を参照させる薄い `AGENTS.md` を追加済み（Issue #24）。[未検証] TAKTの `codex` provider（Codex SDK経由）で実行したときに、クローン内の `AGENTS.md` が読まれるか。PoC Phase 1の手順7で確認する。読まれない場合、Codexへの指示はfacets（policy）だけが経路になる。
 
 ---
 
@@ -306,6 +307,11 @@ provider:
    - `curl https://api.github.com` や、許可リスト外のホストへの送信が遮断されること。
    - 取得できた場合は、GitHub Appへの切り替えでは取得自体を防げないため、Git操作を別のOSユーザーに分離する方式を採る。
 6. 上限検知の確認: 実際に上限に達したときのログ形式を記録する。意図的に上限まで使うことはしない。自然に到達したときに確認する。
+7. **`AGENTS.md` が読まれるかの確認**（§9）。禁止型の指示は「守った」のか「もともと触らなかった」のか区別できないため、普段は誰もしない無害な目印の指示で判定する。
+   - サンドボックスの `AGENTS.md` に、目印の指示（例: 「新しく作るMarkdownファイルの最終行に `<!-- agents-md-canary-7Q3 -->` を入れる」「最終報告の1行目に `AGENTS-CANARY-7Q3` と書く」）を追記し、**コミットする**（TAKTはクローン/worktreeで作業するため、未コミットのファイルは見えない）。目印は `AGENTS.md` 以外（Issue、タスク文、facets）には書かない。
+   - `lane-codex` で簡単なタスクを1件実行する（例: `takt --pipeline --task "docs/hello.md を新規作成し、挨拶文を1行書く" --runtime-assignment lane-codex`）。
+   - 判定: 生成ファイルと `.takt/runs/<run>/` に目印があれば読まれている。無ければ、同じリポジトリで `codex exec` を直接実行して切り分ける（Codex自体が読むか、TAKTの起動方法の問題か）。
+   - 確認後、目印の指示を削除し、作られたブランチを消す。
 
 ### Phase 2: takt-ops の最小実装（サンドボックス）
 - `takt-ops`（Python 3.12・uv・pytest）:
