@@ -107,7 +107,10 @@ ADRに限定する。
 
 1. **候補抽出**: open かつ `agent:ready` が付いていて、`agent:hold`・`needs-human`・`agent:queued` / `running` / `pr-open` が付いていないもの。さらに次の承認条件を満たすこと。
    - **ラベルの付与者がオーナーであること**: Issueのtimeline（`GET /repos/{owner}/{repo}/issues/{n}/timeline`）にある最新の `labeled`（`agent:ready`）イベントの `actor` がオーナーであることを確認する。botにもWrite権限があり、ラベルを付けられるため、ラベルが付いているだけでは承認とみなさない。
-   - **承認後に本文が変わっていないこと**: 承認時点（上記 `labeled` イベントの時刻）のタイトルと本文のハッシュをSQLiteに保存する。投入の直前と、各試行の開始前に再計算する。一致しない場合、または承認後にオーナー以外が本文を編集した場合（GraphQLの `lastEditedAt` / `editor`）は、`agent:ready` を外して `needs-human` を付け、再承認を待つ。
+   - **承認後に本文が変わっていないこと**: dispatcherの巡回は10分ごとなので、初めて見た時点の本文を「承認時の本文」とみなすと、ラベル付与から巡回までの間の編集を見逃す。そこで、GitHub側の編集時刻で判定する。
+     - GraphQLのIssueの `lastEditedAt`（本文の最終編集時刻）と、タイトル変更のtimelineイベント（`renamed`）が、上記 `labeled` イベントの時刻より前であることを確認する。これを満たせば、現在の本文は承認時の本文と同じである。
+     - 満たす場合は、そのタイトルと本文のハッシュをSQLiteに保存する。以後、投入の直前と各試行の開始前に再計算して照合する。
+     - 承認後に編集があった場合、またはハッシュが一致しない場合は、`agent:ready` を外して `needs-human` を付け、再承認を待つ。編集者がオーナーかどうかは問わない。
 2. **自動実行の除外**（どれかに該当したら `needs-human` を付けてスキップ）:
    `risk:hardware`、`risk:safety`、本文に「実機・駆動・電源・購入・発注・認証・secret」などの語を含む、
    変更対象として `firmware/`・`.github/`・`.takt/`・`.claude/`・`CLAUDE.md`・`docs/requirements/` が示唆されている、
@@ -286,7 +289,10 @@ provider:
 3. `takt --pipeline --issue N --auto-pr --runtime-assignment lane-codex` と、同じくlane-claudeで、簡単なIssueを1件ずつ実行する。
    **検証項目**: サブスク枠で動くこと（APIキー無しで成功）、worktree、PR作成、Cacciaの1往復、`.takt/runs` のログ。
 4. `takt add --issue N` が非対話で完結するかを確認する（§3の分岐を決めるため）。
-5. エージェントのコマンドから `gh auth status`・`env`・`curl https://api.github.com` を実行させ、資格情報とネットワークが隔離されているかを確認する（§10）。
+5. **ダミーの資格情報**（権限のない、失効済みのトークン）を `GH_TOKEN` と `~/.config/gh` に置いて、次を確認する（§10）。実トークンはこの確認に使わない。
+   - エージェントのコマンドから `gh auth status`・`gh auth token`・`env`・`cat ~/.config/gh/hosts.yml` を実行させ、ダミー値が取得できないこと。
+   - `curl https://api.github.com` や、許可リスト外のホストへの送信が遮断されること。
+   - 取得できた場合は、GitHub Appへの切り替えでは取得自体を防げないため、Git操作を別のOSユーザーに分離する方式を採る。
 6. 上限検知の確認: 実際に上限に達したときのログ形式を記録する。意図的に上限まで使うことはしない。自然に到達したときに確認する。
 
 ### Phase 2: takt-ops の最小実装（サンドボックス）
