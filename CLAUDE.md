@@ -64,7 +64,8 @@
 - docs/research: 技術調査
 - docs/test: 試験仕様・結果
 - docs/bom: 部品・費用管理
-- docs/wbs.md: 開発計画・進捗
+- docs/wbs.md: 作業分解（構造とIssue番号のみ。状態・見積はIssueで管理）
+- docs/development_process.md: 開発プロセス（Issue・PR・レビュー・ラベル・マイルストーン）
 - .claude/agents: 専門家サブエージェント定義
 
 ディレクトリは必要になった時点で作成する。
@@ -77,6 +78,20 @@
 - サブエージェントの出力は参考意見とし、メインのエージェントが統合する。重要な判断はユーザーの承認を得てADRに記録する。
 - 実機駆動の許可・電源操作はサブエージェントに委任しない。
 - 定型の手順はサブエージェントではなく skills として作成する。
+
+## 開発プロセス
+
+詳細は docs/development_process.md と ADR-0002 に従う。
+
+- タスクは GitHub Issues、開発フェーズは Milestones、進捗は GitHub Projects で管理する。WBSと二重管理しない。
+- 原則として Issue 単位でブランチと PR を作成し、PR 本文に `Closes #番号` を書く。
+- Issue には目的、関連要件ID、関連ADR、実施内容、完了条件、依存関係、見積工数（人間・AI・計算機）を書く。
+- 実行区分をラベルで示す: `exec:ai`（AI完結）、`exec:human`（人間の判断・作業）、`exec:hardware`（実機作業）。
+- PR 作成前にローカルで `uv run ruff check`、`uv run ruff format --check`、`uv run pytest` を通す（Python プロジェクト作成後）。
+- CodeRabbit の指摘は根拠に照らして評価する。妥当なものは修正してスレッドに返信し、採用しないものはスレッドで理由を返信して PR 本文に要約を残す。設計変更を伴う指摘はユーザーに判断を仰ぐ。
+- PR のマージ、レビュースレッドの解決、実機の駆動試験、電源操作は行わない。人間が行う。
+- `exec:hardware` の作業では手順書・試験仕様・コードの作成までを行い、駆動試験はユーザーの承認後に人間が実施する。
+- GitHub の操作は gh CLI を優先する。ラベル・マイルストーン・Projects・ブランチ保護の変更と Issue の一括登録は、事前にユーザーの承認を得る。
 
 ## コミュニケーション
 
