@@ -29,7 +29,7 @@ body:
     id: adr
     attributes:
       label: 関連ADR
-      description: 例 ADR-0002。新たにADRが必要な場合は「新規作成」。該当なしの場合は「なし」。
+      description: 例 ADR-0004。新たにADRが必要な場合は「新規作成」。該当なしの場合は「なし」。
     validations:
       required: true
 

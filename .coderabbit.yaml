@@ -45,6 +45,8 @@ reviews:
     - "!**/*.zip"
     - "!**/*.stl"
     - "!**/*.step"
+    # 流用元のコード・資産（ADR-0009）はそのままレビューしない。出所の記録は docs/research/reuse-register.md で確認する
+    - "!third_party/**"
 
   path_instructions:
     - path: "**/*.py"
@@ -53,15 +55,18 @@ reviews:
         - 角度は rad、時間は s を基本とし、単位変換の箇所が明示されているか確認する。
         - 乱数はグローバル状態に依存せず、seed を受け取る設計か確認する。
         - 例外の握りつぶし、NaN/inf の未検査、ハードコードされた絶対パスを指摘する。
+        - OSS からコードを流用した場合、出所・commit・ライセンスが docs/research/reuse-register.md に
+          記録されているか（ADR-0009）。
 
     - path: "src/biped/envs/**"
       instructions: |
         Gymnasium 環境・物理シミュレーションの観点で確認する。
         - Gymnasium API の遵守: reset(seed=...) で self.np_random を使う、step は
           (obs, reward, terminated, truncated, info) を返す、時間上限は truncated、転倒等は terminated。
-        - 観測・行動の次元と順序が基本設計書 2章（観測45次元案、行動12次元の正規化関節位置目標）と
-          一致するか。変更する場合は設計書またはADRの更新が伴っているか。
-        - 物理周期（2ms）と制御周期（20ms、frame_skip=10）の整合。
+        - 観測・行動の次元・順序・単位が、承認済みの基本設計書・ADRの定義と一致するか。
+          自由度（12 か 10、ADR-0004）や観測・行動の定義（変更提案 P5）は承認待ちのため、
+          未承認の定義を前提にしたコードは、その旨が PR に書かれているか確認する。
+        - 物理周期と制御周期（基本設計書の案は 2ms と 20ms、frame_skip=10）の整合。
         - 報酬項の各係数と意図が説明されているか。報酬の抜け道（静止・振動で報酬を稼ぐ等）がないか。
         - 行動の可動域・変化率制限が実機の制限と同じ値・同じ箇所で定義されているか（Sim-to-Real）。
         - ドメインランダム化の範囲が実測値や根拠に基づくか。
@@ -108,8 +113,9 @@ reviews:
     - path: "firmware/**"
       instructions: |
         組み込み制御と安全性の観点で厳しめに確認する（要件 F06・N04、基本設計書 3章「安全設計」）。
-        - 状態機械 DISARMED → READY → ACTIVE → FAULT。起動直後は DISARMED。FAULT からは手動確認・再初期化まで
-          再駆動しないこと。
+        構成（ESP32 か、Raspberry Pi 上のランタイムか）は変更提案 P6 で承認待ち。どちらでも以下を確認する。
+        - 状態機械は承認済みの設計に従う（基本設計書の案は DISARMED → READY → ACTIVE → FAULT）。
+          電源投入・リセット直後はトルクOFF（DISARMED）。FAULT からは手動確認・再初期化まで再駆動しないこと。
         - watchdog、通信断検知、範囲外指令・過熱・過電流で安全停止すること。CRC 検証前に指令を使わないこと。
         - 周期処理の実行時間・ジッタ、割り込み内の処理量、制御ループ内の動的メモリ確保、整数オーバーフロー。
         - 非常停止はソフトウェアに依存せず駆動電源を遮断する設計であり、ソフトウェアでその前提を崩していないか。
@@ -122,7 +128,8 @@ reviews:
 
     - path: "docs/**"
       instructions: |
-        - 要件ID（F01〜F08、N01〜N05）・試験ID（T01〜T07）の参照が正しく、要件定義書・基本設計書と矛盾しないか。
+        - 要件ID（F01〜F08、F07a/F07b、N01〜N05）・試験IDの参照が正しく、要件定義書・基本設計書と矛盾しないか。
+        - 変更提案（docs/requirements/change_proposal_v0.2.md）で未承認の内容を、確定事項として本文に書いていないか。
         - 事実・推測・未検証事項が区別されているか。未検証の結果を成功として書いていないか。
         - ADR は docs/adr/0000-template.md の項目（状態、選択肢、決定、理由、影響、検証方法と結果）を満たすか。
 
@@ -192,7 +199,7 @@ knowledge_base:
     enabled: true
     # CLAUDE.md は既定で読み込まれる。要件定義書・基本設計書をコードのレビュー基準として追加する。
     filePatterns:
-      - files: "docs/biped_requirements.md, docs/biped_basic_design.md"
+      - files: "docs/requirements/biped_requirements.md, docs/design/biped_basic_design.md"
         applyTo: "src/**, models/**, configs/**, firmware/**, tests/**"
   learnings:
     scope: local

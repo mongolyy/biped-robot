@@ -13,5 +13,6 @@
 | 0007 | 安全停止カテゴリと非常停止回路 | Proposed |
 | 0008 | サーボ候補（STS3215）と部品確定ゲート | Proposed |
 | 0009 | OSS資産の再利用方針 | Accepted（条件付き） |
+| 0010 | GitHub中心の開発プロセスとCodeRabbitによる独立レビュー | Proposed |
 
 状態：Proposed → Accepted / Rejected → （置き換え時）Superseded by NNNN

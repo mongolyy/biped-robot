@@ -57,7 +57,7 @@
 
 ## ドキュメント管理
 
-- docs/biped_requirements.md・docs/biped_basic_design.md: 要件定義書・基本設計書（最上位文書）
+- docs/requirements/biped_requirements.md・docs/design/biped_basic_design.md: 要件定義書・基本設計書（最上位文書）
 - docs/requirements: 要件管理（要件の詳細化・変更履歴）
 - docs/design: 詳細設計
 - docs/adr: 設計判断記録。`0000-template.md` を複製し、連番で作成する
@@ -81,7 +81,7 @@
 
 ## 開発プロセス
 
-詳細は docs/development_process.md と ADR-0002 に従う。
+詳細は docs/development_process.md と ADR-0010 に従う。
 
 - タスクは GitHub Issues、開発フェーズは Milestones、進捗は GitHub Projects で管理する。WBSと二重管理しない。
 - 原則として Issue 単位でブランチと PR を作成し、PR 本文に `Closes #番号` を書く。

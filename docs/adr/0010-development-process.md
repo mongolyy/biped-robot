@@ -1,4 +1,4 @@
-# ADR-0002: GitHub中心の開発プロセスとCodeRabbitによる独立レビュー
+# ADR-0010: GitHub中心の開発プロセスとCodeRabbitによる独立レビュー
 
 - 状態: 提案
 - 日付: 2026-12-03
@@ -8,7 +8,7 @@
 
 ## 背景
 
-- 事実: タスク管理ツール、レビュー体制、CIが未整備。WBS（docs/wbs.md）は未作成。
+- 事実: タスク管理ツール、レビュー体制、CIが未整備。docs/wbs.md（版0.1）がタスクごとのチェックボックスと見積を持っている。
 - 事実: ユーザーの方針として、タスク管理は GitHub Issues / Milestones / Projects、レビューは CodeRabbit を採用し、Linear は当面導入しない。
 - 事実: 基本設計書 4章は Issue 単位の実装、PR での確認、実機動作許可を人間が行うことを定めている。
 - 事実: このリポジトリには CodeRabbit がインストール済みで、PR に要約を投稿している（mongolyy/biped-robot#1 で確認）。
@@ -25,7 +25,7 @@
 
 選択肢1を採用する。詳細は docs/development_process.md に定める。要点は次のとおり。
 
-- タスクの正本は GitHub Issues。docs/wbs.md は作業分解の構造と Issue 番号のみを持ち、状態・担当・見積は持たない。
+- タスクの正本は GitHub Issues。docs/wbs.md は作業分解の構造、フェーズの完了条件、フェーズ単位の参考見積、Issue 番号を持ち、タスクごとの状態・見積は持たない。
 - 開発フェーズは Milestone、進捗は GitHub Projects で管理する。
 - 原則として Issue 単位でブランチと PR を作成する。
 - 役割分担: Claude Code が設計・実装・テスト・PR作成、CodeRabbit が独立レビュー、人間が最終承認とマージ。
@@ -43,6 +43,7 @@
 ## 影響
 
 - CLAUDE.md に開発プロセスを追記する。
+- docs/wbs.md のタスク行は、Issue 登録時に Issue 番号への参照に置き換える。
 - `.coderabbit.yaml`、`.github/workflows/ci.yml`、Issue・PR テンプレートを追加する。
 - ラベル・マイルストーン・Projects・ブランチ保護の作成は、ユーザーの承認後に実施する（本ADRの承認とは別）。
 - GitHub CLI を優先する。GitHub MCP Server は、gh で足りない操作が繰り返し必要になった時点で導入を検討する。
