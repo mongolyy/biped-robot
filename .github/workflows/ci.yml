@@ -26,6 +26,7 @@ jobs:
       # 描画なしで MuJoCo を使う（描画するテストを追加する場合は見直す）
       MUJOCO_GL: disable
     steps:
+      # third_party/open_duck_mini は submodule。テストは gitlink だけを見るため、中身は取得しない（ADR-0010）。
       - uses: actions/checkout@v4
 
       - name: Check for Python project

@@ -22,3 +22,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+# Upstream trees (ADR-0010). Keep them out of lint when the submodule is initialized.
+extend-exclude = ["third_party"]

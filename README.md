@@ -20,6 +20,8 @@
    uv sync --locked
    ```
 
+   Open Duck Mini の実体（`third_party/open_duck_mini`、約 176MB）はテストと T01 には不要です。使うときだけ `git submodule update --init third_party/open_duck_mini` を実行します。出所とライセンスは [docs/research/reuse-register.md](docs/research/reuse-register.md) です。
+
 3. テストを実行する（T01）
 
    ```bash
@@ -47,3 +49,4 @@
 | src/biped/sim_check.py | シミュレーションの動作確認（T01） |
 | tests/ | pytest |
 | docs/ | 要件・設計・ADR・調査・試験・WBS |
+| third_party/open_duck_mini | Open Duck Mini の submodule（ADR-0010）。記録は docs/research/reuse-register.md |
