@@ -41,18 +41,15 @@ def _rev_parse(spec: str) -> str | None:
 
 
 def _gitlink_sha() -> str:
-    """SHA of the submodule gitlink.
+    """SHA of the submodule gitlink recorded in the index.
 
-    The index is checked first so a staged pin is compared with the register
-    before it is committed. A clean checkout stores the same SHA in the index
-    and in HEAD.
+    A clean checkout and a staged pin update both live in the index, and a
+    clean checkout matches HEAD. A staged removal is absent from the index
+    and must fail here. Falling back to HEAD would still see the previous SHA.
     """
     indexed = _rev_parse(f":{SUBMODULE}")
-    if indexed is not None:
-        return indexed
-    head = _rev_parse(f"HEAD:{SUBMODULE}")
-    assert head is not None, f"gitlink not found: {SUBMODULE}"
-    return head
+    assert indexed is not None, f"gitlink not in the index: {SUBMODULE}"
+    return indexed
 
 
 def test_register_records_full_commits():
