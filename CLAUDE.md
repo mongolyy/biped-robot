@@ -57,6 +57,7 @@
 
 ## ドキュメント管理
 
+- AGENTS.md: Codex 向けの入口（参照先・禁止事項・チェックコマンド）
 - docs/requirements/biped_requirements.md・docs/design/biped_basic_design.md: 要件定義書・基本設計書（最上位文書）
 - docs/requirements: 要件管理（要件の詳細化・変更履歴）
 - docs/design: 詳細設計
