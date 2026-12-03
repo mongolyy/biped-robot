@@ -57,7 +57,7 @@
 
 ## ドキュメント管理
 
-- docs/biped_requirements.md・docs/biped_basic_design.md: 要件定義書・基本設計書（最上位文書）
+- docs/requirements/biped_requirements.md・docs/design/biped_basic_design.md: 要件定義書・基本設計書（最上位文書）
 - docs/requirements: 要件管理（要件の詳細化・変更履歴）
 - docs/design: 詳細設計
 - docs/adr: 設計判断記録。`0000-template.md` を複製し、連番で作成する
@@ -71,7 +71,7 @@
 
 ## サブエージェント
 
-- 導入方針は ADR-0001 に従い、開発フェーズに合わせて段階的に追加する。
+- 導入方針は ADR-0010 に従い、開発フェーズに合わせて段階的に追加する。
 - 現在: safety-reviewer（安全レビュー）、researcher（技術調査）。
 - 安全停止・電源・通信断・可動域・試験手順に関わる変更は safety-reviewer でレビューする。
 - サブエージェントの出力は参考意見とし、メインのエージェントが統合する。重要な判断はユーザーの承認を得てADRに記録する。
