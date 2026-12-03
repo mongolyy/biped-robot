@@ -131,7 +131,7 @@ reviews:
         - 要件ID（F01〜F08、F07a/F07b、N01〜N05）・試験IDの参照が正しく、要件定義書・基本設計書と矛盾しないか。
         - 変更提案（docs/requirements/change_proposal_v0.2.md）で未承認の内容を、確定事項として本文に書いていないか。
         - 事実・推測・未検証事項が区別されているか。未検証の結果を成功として書いていないか。
-        - ADR は docs/adr/0000-template.md の項目（状態、選択肢、決定、理由、影響、検証方法と結果）を満たすか。
+        - ADR は ADR-0001 と docs/adr/0000-template.md の項目（状態、日付、状況、決定、代替案、結果、出典）を満たすか。
 
     - path: "docs/test/**"
       instructions: |
