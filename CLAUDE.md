@@ -8,8 +8,8 @@
 
 ## 設計書
 
-- 要件定義書: @docs/biped_requirements.md
-- 基本設計書: @docs/biped_basic_design.md
+- 要件定義書: @docs/requirements/biped_requirements.md
+- 基本設計書: @docs/design/biped_basic_design.md
 
 ## 開発環境
 
