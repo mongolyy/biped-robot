@@ -45,7 +45,7 @@ reviews:
     - "!**/*.zip"
     - "!**/*.stl"
     - "!**/*.step"
-    # 流用元のコード・資産（ADR-0009）はそのままレビューしない。出所の記録は docs/research/reuse-register.md で確認する
+    # 流用元のコード・資産（ADR-0010）はそのままレビューしない。出所の記録は docs/research/reuse-register.md で確認する
     - "!third_party/**"
 
   path_instructions:
@@ -56,7 +56,7 @@ reviews:
         - 乱数はグローバル状態に依存せず、seed を受け取る設計か確認する。
         - 例外の握りつぶし、NaN/inf の未検査、ハードコードされた絶対パスを指摘する。
         - OSS からコードを流用した場合、出所・commit・ライセンスが docs/research/reuse-register.md に
-          記録されているか（ADR-0009）。
+          記録されているか（ADR-0010）。
 
     - path: "src/biped/envs/**"
       instructions: |
@@ -64,7 +64,7 @@ reviews:
         - Gymnasium API の遵守: reset(seed=...) で self.np_random を使う、step は
           (obs, reward, terminated, truncated, info) を返す、時間上限は truncated、転倒等は terminated。
         - 観測・行動の次元・順序・単位が、承認済みの基本設計書・ADRの定義と一致するか。
-          自由度（12 か 10、ADR-0004）や観測・行動の定義（変更提案 P5）は承認待ちのため、
+          自由度（12 か 10、ADR-0005）や観測・行動の定義（変更提案 P5）は承認待ちのため、
           未承認の定義を前提にしたコードは、その旨が PR に書かれているか確認する。
         - 物理周期と制御周期（基本設計書の案は 2ms と 20ms、frame_skip=10）の整合。
         - 報酬項の各係数と意図が説明されているか。報酬の抜け道（静止・振動で報酬を稼ぐ等）がないか。

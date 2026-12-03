@@ -1,4 +1,4 @@
-# ADR-0010: GitHub中心の開発プロセスとCodeRabbitによる独立レビュー
+# ADR-0011: GitHub中心の開発プロセスとCodeRabbitによる独立レビュー
 
 - 状態: 提案
 - 日付: 2026-12-03

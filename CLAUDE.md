@@ -72,7 +72,7 @@
 
 ## サブエージェント
 
-- 導入方針は ADR-0001 に従い、開発フェーズに合わせて段階的に追加する。
+- 導入方針は ADR-0002 に従い、開発フェーズに合わせて段階的に追加する。
 - 現在: safety-reviewer（安全レビュー）、researcher（技術調査）。
 - 安全停止・電源・通信断・可動域・試験手順に関わる変更は safety-reviewer でレビューする。
 - サブエージェントの出力は参考意見とし、メインのエージェントが統合する。重要な判断はユーザーの承認を得てADRに記録する。
@@ -81,7 +81,7 @@
 
 ## 開発プロセス
 
-詳細は docs/development_process.md と ADR-0010 に従う。
+詳細は docs/development_process.md と ADR-0011 に従う。
 
 - タスクは GitHub Issues、開発フェーズは Milestones、進捗は GitHub Projects で管理する。WBSと二重管理しない。
 - 原則として Issue 単位でブランチと PR を作成し、PR 本文に `Closes #番号` を書く。
