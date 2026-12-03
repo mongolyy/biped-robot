@@ -1,1 +1,49 @@
 # biped-robot
+
+下半身型二足歩行ロボットの個人開発プロジェクト。概要と開発ルールは [CLAUDE.md](CLAUDE.md)、計画は [docs/wbs.md](docs/wbs.md) を参照。
+
+## シミュレーション環境のセットアップ（WSL2 Ubuntu）
+
+前提：Windows 11 + WSL2 Ubuntu。GPUは不要。
+
+1. uv をインストールする（未導入の場合）
+
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+2. リポジトリを取得し、依存関係を uv.lock どおりに導入する（Python 3.12 も uv が自動で用意する）
+
+   ```bash
+   git clone https://github.com/mongolyy/biped-robot.git
+   cd biped-robot
+   uv sync --locked
+   ```
+
+3. テストを実行する（T01）
+
+   ```bash
+   uv run pytest
+   ```
+
+4. 描画なしでシミュレーションを実行し、速度を測る
+
+   ```bash
+   uv run biped-sim-check --steps 10000
+   ```
+
+5. 画面に表示する（WSLg）
+
+   ```bash
+   uv run biped-sim-check --render --steps 2000
+   ```
+
+   ランダムな行動を与えているため、Walker2d はすぐに転びます。これは正常な動作です（歩行は学習後に確認します）。
+
+## 構成
+
+| パス | 内容 |
+|---|---|
+| src/biped/sim_check.py | シミュレーションの動作確認（T01） |
+| tests/ | pytest |
+| docs/ | 要件・設計・ADR・調査・試験・WBS |
