@@ -255,9 +255,8 @@ provider:
      - Claude: `permissions.deny` に `Bash(gh:*)`、`Read(~/.config/gh/**)`、`Read(~/.ssh/**)`、`Read(./.env)` を入れる。sandboxはファイルシステム分離とネットワーク許可リストを有効にし、許可するのはパッケージレジストリのみとする（`github.com`・`api.github.com` は許可しない）。
      - Codex: sandboxは `workspace-write` とし、ネットワークは無効にする。
      - push・PR作成・Caccia・ラベル操作は、エージェントのツール実行ではなく、TAKT本体とtakt-opsが行う。
-  2. **エージェントのプロセスにトークンを渡さない**: `GH_TOKEN` は、TAKT本体がPR作成やpushを行うときにだけ渡したい。[未検証] TAKTがプロバイダーのサブプロセスに環境変数と `~/.config/gh` を引き継ぐかどうか。PoC Phase 1で、エージェントのコマンドから `gh auth status` と `env` を実行させて確認する。引き継がれていた場合は、次のどちらかを採る。
-     - 1時間で失効するGitHub Appのinstallation tokenに切り替え、漏えいしたときの被害期間を短くする。
-     - Git操作を別のOSユーザーに分ける。
+  2. **エージェントのプロセスにトークンを渡さない**: `GH_TOKEN` は、TAKT本体がPR作成やpushを行うときにだけ渡したい。[未検証] TAKTがプロバイダーのサブプロセスに環境変数と `~/.config/gh` を引き継ぐかどうか。PoC Phase 1で、エージェントのコマンドから `gh auth status` と `env` を実行させて確認する。引き継がれていた場合は、Git操作（push・PR作成・Caccia・ラベル操作）を、トークンを持つ別のOSユーザーに分離する（§12 Phase 1と同じ規則）。
+     - GitHub Appの1時間で失効するinstallation tokenは、漏えい後の被害期間を短くするだけで、エージェントによる取得そのものは防げない。このため単独の対策にはせず、別OSユーザーへの分離と併用する場合に限る。
   3. **漏えいの検出**: 差分ガードで、トークン形式の文字列（`ghp_`、`github_pat_`、`ghs_`）を含む差分を拒否する。公開リポジトリでは、GitHubのsecret scanningのpush protectionも有効にする。
   4. **被害範囲の限定**: botの権限は、biped-robotへのWrite（mainはブランチ保護）と、`workflow` スコープ無しに限る。トークンには有効期限を設け、漏えいの疑いがあれば即座に失効させる手順を運用手順書に書く。
   - [推測] この構成でも、残余リスクとして「エージェントが一般のリポジトリ書き込み（ブランチ作成など）を誘導される」ことは完全には防げない。ブランチ保護と人間によるマージで、mainへの影響を止める。
