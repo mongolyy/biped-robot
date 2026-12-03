@@ -245,7 +245,7 @@ provider:
 
 - **実行ユーザーを分ける**: WSL内に専用ユーザー `agent` を作る。`dialout` グループに入れない（USBシリアル＝実機に触れられない）。usbipdでのアタッチもしない。
 - **GitHub資格情報**: [事実] fine-grained PATは、個人アカウント所有のリポジトリにcollaboratorとして参加している場合の書き込みに対応していない（GitHub Docs「Fine-grained personal access tokens limitations」）。そのため次のどちらかを使う。
-  - **推奨: bot用GitHubアカウント＋classic PAT**。botをbiped-robotにWrite権限で招待し、classic PATを発行する。スコープは `public_repo`（biped-robotは公開リポジトリ）と、Phase 2で使う `project` だけ。`workflow` スコープは付けないので、`.github/workflows` を変更できない。Administrationに相当する操作は、Write権限では行えない。classic PATはbotがアクセスできる全リポジトリに効くため、botを他のリポジトリに招待しない。有効期限を設定する。
+  - **推奨: bot用GitHubアカウント＋classic PAT**。botをbiped-robotにWrite権限で招待し、classic PATを発行する。スコープは `public_repo`（biped-robotは公開リポジトリ）と、Phase 2で使う `project` だけ。`workflow` スコープは付けないので、`.github/workflows` を原則として変更できない（例外: 同じリポジトリの別ブランチに同じパス・同じ内容のファイルがある場合はコミットできる。このため差分ガードで `.github/` の変更を別途拒否し、ブランチ保護で main への反映を止める）。Administrationに相当する操作は、Write権限では行えない。classic PATはbotがアクセスできる全リポジトリに効くため、botを他のリポジトリに招待しない。有効期限を設定する。
   - **代替: GitHub App**（個人アカウントにインストール）。対象はbiped-robotのみで、権限はContents・Pull requests・IssuesをRead/write、Metadataをread、Workflows・Administrationは付与しない。installation tokenは1時間で失効するため、更新スクリプトが要る。権限をより細かく絞れる反面、手間が増える。
   mainにはブランチ保護を設定し、PR必須・オーナーのレビュー必須・bypass不可とする。こうするとbotはマージできない。
   オーナー本人のトークンを使うと、自分のPRを自分でマージできてしまうため避ける。
