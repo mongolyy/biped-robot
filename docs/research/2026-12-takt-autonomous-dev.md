@@ -309,8 +309,9 @@ provider:
 6. 上限検知の確認: 実際に上限に達したときのログ形式を記録する。意図的に上限まで使うことはしない。自然に到達したときに確認する。
 7. **`AGENTS.md` が読まれるかの確認**（§9）。禁止型の指示は「守った」のか「もともと触らなかった」のか区別できないため、普段は誰もしない無害な目印の指示で判定する。
    - サンドボックスの `AGENTS.md` に、目印の指示（例: 「新しく作るMarkdownファイルの最終行に `<!-- agents-md-canary-7Q3 -->` を入れる」「最終報告の1行目に `AGENTS-CANARY-7Q3` と書く」）を追記し、**コミットする**（TAKTはクローン/worktreeで作業するため、未コミットのファイルは見えない）。目印は `AGENTS.md` 以外（Issue、タスク文、facets）には書かない。
-   - `lane-codex` で簡単なタスクを1件実行する（例: `takt --pipeline --task "docs/hello.md を新規作成し、挨拶文を1行書く" --runtime-assignment lane-codex`）。
-   - 判定は目印ごとに、それぞれの確認先で行う。どちらかに目印があれば読まれている。
+   - 本番運用（§3）と同じく**クローン内で**実行する。タスクの `worktree` を省略すると現在のディレクトリで実行され [事実: task-management.md]、pipelineもworktree指定が無い場合はクローンを作らない [事実: `src/features/pipeline/execute.ts` の `createWorktree`]。そこで `worktree: true` のタスクとしてキューに入れ（`takt_enqueue_task` は `worktree` の既定が `true`）、`lane-codex` のクローンで `takt run --runtime-assignment lane-codex` を実行する。タスク文の例: 「docs/hello.md を新規作成し、挨拶文を1行書く」。
+   - 実行後、`takt list --non-interactive --format json` で、そのタスクの `worktree_path` が記録されていること（クローン内で実行されたこと）を確認する。記録が無ければ、結果は「プロジェクト直下で読まれるか」の判定として扱い、クローン内の判定とは分けて記録する。
+   - 判定は目印ごとに、それぞれの確認先で行う。クローン内の実行でどちらかに目印があれば「クローン内で読まれている」と判定する。
      - Markdownの目印: TAKTが作ったブランチ上の生成ファイル（例: `docs/hello.md`）の最終行。
      - 最終報告の目印: Codexの最終応答が保存される場所。[未検証] 保存先は `.takt/runs/<run>/` 配下のレポート（`reports/`）かログ（`logs/`）と見込むが、未確認。最初の実行で `grep -rn "AGENTS-CANARY-7Q3" .takt/runs/<run>/` を実行して特定し、この資料に追記する。
    - 両方の確認先に目印が無ければ、同じリポジトリで `codex exec` を直接実行して切り分ける（Codex自体が読むか、TAKTの起動方法の問題か）。
