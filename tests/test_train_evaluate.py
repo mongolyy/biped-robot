@@ -263,12 +263,61 @@ def test_save_failure_marks_run_failed(tmp_path, monkeypatch):
         {"n_steps": 1, "n_envs": 1},
         {"batch_size": 4096},
         {"net_arch_pi": []},
+        {"learning_rate": float("nan")},
+        {"learning_rate": float("inf")},
+        {"learning_rate": float("-inf")},
+        {"gamma": float("inf")},
+        {"gae_lambda": float("nan")},
+        {"algorithm": "SAC"},
     ],
 )
 def test_train_config_validation(kwargs, tmp_path):
     with pytest.raises(ValueError):
         train(TrainConfig(**kwargs), tmp_path)
     assert not any(tmp_path.iterdir())
+
+
+def test_finite_hyperparameters_pass_validation():
+    TrainConfig(learning_rate=1e-4, gamma=0.99, ent_coef=0.0).validate()
+
+
+def test_evaluate_ignores_incomplete_metadata(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "config.json").write_text(
+        json.dumps({"env_id": "Walker2d-v5", "seed": 0, "n_envs": 1}),
+        encoding="utf-8",
+    )
+    (run / "metadata.json").write_text("{", encoding="utf-8")
+    with pytest.raises(FileNotFoundError):
+        evaluate(run, n_episodes=1, eval_seed=1000)
+
+
+def test_metadata_write_failure_is_noted_on_the_training_error(tmp_path, monkeypatch):
+    from biped import train as train_mod
+
+    def fail_save(self, path, *args, **kwargs):
+        raise OSError("disk full")
+
+    real_write = train_mod._write_json
+
+    def fail_failed_record(path, payload):
+        if isinstance(payload, dict) and payload.get("status") == "failed":
+            raise OSError("cannot record")
+        real_write(path, payload)
+
+    monkeypatch.setattr(train_mod.PPO, "save", fail_save)
+    monkeypatch.setattr(train_mod, "_write_json", fail_failed_record)
+    config = TrainConfig(
+        total_timesteps=16,
+        n_steps=16,
+        batch_size=8,
+        save_every_steps=1_000_000,
+        seed=0,
+    )
+    with pytest.raises(OSError, match="disk full") as caught:
+        train(config, tmp_path)
+    assert any("cannot record" in note for note in caught.value.__notes__)
 
 
 @pytest.mark.slow

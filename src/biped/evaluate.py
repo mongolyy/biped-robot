@@ -92,9 +92,13 @@ def evaluate(
     metadata_path = run_dir / "metadata.json"
     train_status = None
     if metadata_path.is_file():
-        train_status = json.loads(metadata_path.read_text(encoding="utf-8")).get(
-            "status"
-        )
+        # A partial write must not block evaluation of a saved checkpoint.
+        try:
+            payload = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            payload = None
+        if isinstance(payload, dict):
+            train_status = payload.get("status")
 
     model = PPO.load(run_dir / model_file, device="cpu")
     env = gym.make(config["env_id"])

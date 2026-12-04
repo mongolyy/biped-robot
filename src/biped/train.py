@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 from dataclasses import asdict, dataclass, field
@@ -67,6 +68,8 @@ class TrainConfig:
     net_arch_vf: list[int] = field(default_factory=lambda: [64, 64])
 
     def validate(self) -> None:
+        if self.algorithm != "PPO":
+            raise ValueError("algorithm must be PPO")
         if not isinstance(self.policy, str) or not self.policy:
             raise ValueError("policy must be a non-empty string")
         if self.total_timesteps <= 0:
@@ -79,11 +82,17 @@ class TrainConfig:
             raise ValueError("torch_threads must be positive")
         if self.device != "cpu":
             raise ValueError("only device=cpu is supported (no GPU, ADR-0003)")
-        if (
-            isinstance(self.learning_rate, bool)
-            or not isinstance(self.learning_rate, (int, float))
-            or self.learning_rate <= 0
+        for name in (
+            "learning_rate",
+            "gamma",
+            "gae_lambda",
+            "clip_range",
+            "ent_coef",
+            "vf_coef",
+            "max_grad_norm",
         ):
+            _require_finite(name, getattr(self, name))
+        if self.learning_rate <= 0:
             raise ValueError("learning_rate must be a positive number")
         if self.n_steps <= 0:
             raise ValueError("n_steps must be positive")
@@ -99,6 +108,15 @@ class TrainConfig:
             raise ValueError("batch_size must be <= n_steps * n_envs")
         _require_positive_ints("net_arch_pi", self.net_arch_pi)
         _require_positive_ints("net_arch_vf", self.net_arch_vf)
+
+
+def _require_finite(name: str, value: object) -> None:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+    ):
+        raise ValueError(f"{name} must be a finite number")
 
 
 def _require_positive_ints(name: str, values: list[int]) -> None:
@@ -134,10 +152,7 @@ def allocate_run_dir(runs_dir: Path, env_id: str, seed: int) -> tuple[str, Path]
 def _mark_failed(run_dir: Path, metadata: dict) -> None:
     metadata["status"] = "failed"
     metadata["finished_at"] = now_iso()
-    try:
-        _write_json(run_dir / "metadata.json", metadata)
-    except OSError:
-        pass
+    _write_json(run_dir / "metadata.json", metadata)
 
 
 def train(config: TrainConfig, runs_dir: Path = DEFAULT_RUNS_DIR) -> Path:
@@ -214,8 +229,11 @@ def train(config: TrainConfig, runs_dir: Path = DEFAULT_RUNS_DIR) -> Path:
             num_timesteps=steps,
         )
         _write_json(run_dir / "metadata.json", metadata)
-    except BaseException:
-        _mark_failed(run_dir, metadata)
+    except BaseException as exc:
+        try:
+            _mark_failed(run_dir, metadata)
+        except (OSError, ValueError, TypeError) as write_error:
+            exc.add_note(f"failed to record status=failed: {write_error}")
         raise
     finally:
         if env is not None:
