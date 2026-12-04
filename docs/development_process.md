@@ -35,6 +35,8 @@
 5. Claude Code が CodeRabbit の指摘を評価する（4章）。
 6. ユーザーが内容・CI・指摘への対応を確認し、承認してマージする。
 
+PR 本文は簡潔に書く。概要は結論と未達を先頭に、詳細は docs や ADR へのリンクで示す。基準は `.github/pull_request_template.md` の注釈に従う。
+
 軽微な変更（誤字、テンプレートの文言など）は Issue を省略して PR だけでよい。
 
 ## 4. CodeRabbit の指摘への対応
