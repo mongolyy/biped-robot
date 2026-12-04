@@ -42,11 +42,21 @@
 
    ランダムな行動を与えているため、Walker2d はすぐに転びます。これは正常な動作です（歩行は学習後に確認します）。
 
+6. 学習・保存・評価する（T02）
+
+   ```bash
+   uv run biped-train --timesteps 100000 --seed 0
+   uv run biped-eval runs/<run_id>
+   ```
+
+   結果は `runs/<run_id>/`（Git 管理外）に保存されます。記録は [docs/test/results/T02.md](docs/test/results/T02.md) です。
+
 ## 構成
 
 | パス | 内容 |
 |---|---|
 | src/biped/sim_check.py | シミュレーションの動作確認（T01） |
+| src/biped/train.py・evaluate.py・runmeta.py | PPO 学習、独立評価、run メタデータ（T02） |
 | tests/ | pytest |
 | docs/ | 要件・設計・ADR・調査・試験・WBS |
 | third_party/open_duck_mini | Open Duck Mini の submodule（ADR-0010）。記録は docs/research/reuse-register.md |
