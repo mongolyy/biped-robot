@@ -44,12 +44,14 @@
 
 6. 学習・保存・評価する（T02）
 
+   正式な 10 万ステップの判定は NucBox K6（WSL2）で行う。手順と未実施の記録は [docs/test/results/T02.md](docs/test/results/T02.md)。
+
    ```bash
    uv run biped-train --timesteps 100000 --seed 0
    uv run biped-eval runs/<run_id>
    ```
 
-   結果は `runs/<run_id>/`（Git 管理外）に保存されます。記録は [docs/test/results/T02.md](docs/test/results/T02.md) です。
+   結果は `runs/<run_id>/`（Git 管理外）に保存されます。
 
 ## 構成
 
