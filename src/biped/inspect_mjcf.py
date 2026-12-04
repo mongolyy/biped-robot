@@ -58,7 +58,9 @@ def _name(model: mujoco.MjModel, kind: mujoco.mjtObj, idx: int) -> str:
 def inspect_model(path: Path) -> dict:
     """関節・アクチュエータ・質量を辞書にまとめる。"""
     model = mujoco.MjModel.from_xml_path(str(path))
-    actuator_of = {int(model.actuator_trnid[a][0]): a for a in range(model.nu)}
+    actuator_of = {
+        int(model.actuator_trnid[a][0]): a for a in range(len(model.actuator_trnid))
+    }
     joints = []
     for j in range(model.njnt):
         if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE:
