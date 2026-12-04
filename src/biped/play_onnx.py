@@ -15,6 +15,7 @@ ONNX 方策（観測101次元・行動14次元）を 50Hz で動かして歩行�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from dataclasses import asdict, dataclass
@@ -56,6 +57,24 @@ class EpisodeResult:
     kp: float
     force_limit: float
     all_finite: bool
+    # 再現性（F08）：適用した関節パラメータと方策の識別情報
+    joint_params: dict[str, list[float]]
+    onnx_path: str
+    onnx_sha256: str
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _joint_params(model: mujoco.MjModel) -> dict[str, list[float]]:
+    """ヒンジ関節に実際に適用されている値（重複を除いた昇順の一覧）。"""
+    hinge = model.dof_jntid >= 0
+    hinge &= model.jnt_type[model.dof_jntid] == mujoco.mjtJoint.mjJNT_HINGE
+    return {
+        key: sorted({float(v) for v in getattr(model, f"dof_{key}")[hinge]})
+        for key in ("damping", "frictionloss", "armature")
+    }
 
 
 def build_model(
@@ -307,6 +326,9 @@ def run_episode(
         kp=float(model.actuator_gainprm[0][0]),
         force_limit=float(model.actuator_forcerange[0][1]),
         all_finite=finite,
+        joint_params=_joint_params(model),
+        onnx_path=str(onnx_path),
+        onnx_sha256=_sha256(onnx_path),
     )
 
 
