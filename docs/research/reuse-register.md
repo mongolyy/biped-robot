@@ -132,6 +132,8 @@ NOTICE の扱い: Apache-2.0 第4条(d)の NOTICE 同梱義務は、NOTICE フ�
 
 README は、配布イメージがこのリポジトリのコードそのものではなく、MaxMakesStuff のフォーク上の "OpenDuck Supercharged" だと書く。イメージのライセンスは未確認。URL: https://github.com/maxmakesstuff/Open_Duck_Mini_Runtime/releases
 
+2026-12-04（Issue #17）：`scripts/v2_rl_walk_mujoco.py` と `mini_bdx_runtime/rl_utils.py` を GitHub から読み取り専用で参照し、ONNX 方策の観測 101 次元の並びだけを確認した。コードはコピーしておらず、`src/biped/play_onnx.py` は本リポジトリで書いた。`polynomial_coefficients.pkl` は取得していない。状態は「参照のみ」のまま。
+
 ### R04 Open_Duck_reference_motion_generator
 
 【事実】この commit に `LICENSE`、`NOTICE`、`COPYING` は無い。GitHub license API は null。README と `pyproject.toml` にライセンス条項は無い。`.gitattributes` は `*.stl` と `*.part` を Git LFS にしている。LFS の実体はダウンロードしていない（ポインタ 110 STL + 45 part を確認）。ポインタとテキストを含む 185 ファイルの ASCII 検索で、ライセンス語の該当は 0 件だった。LFS 実体の中身は【未検証】。
