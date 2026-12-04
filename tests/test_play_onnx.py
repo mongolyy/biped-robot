@@ -58,3 +58,12 @@ def test_short_episode_runs():
     result = run_episode(seconds=1.0)
     assert result.all_finite
     assert result.seconds_survived > 0
+
+
+def test_result_records_conditions():
+    base = run_episode(seconds=0.2)
+    changed = run_episode(seconds=0.2, joint={"damping": 0.123})
+    assert changed.joint_params["damping"] == [0.123]
+    assert base.joint_params != changed.joint_params
+    assert len(base.onnx_sha256) == 64
+    assert base.onnx_path.endswith(DEFAULT_ONNX.name)
