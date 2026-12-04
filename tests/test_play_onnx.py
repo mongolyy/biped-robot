@@ -9,11 +9,13 @@ from biped.play_onnx import (
     ACT_DIM,
     DEFAULT_ONNX,
     DEFAULT_SCENE,
+    EXPECTED_JOINTS,
     INIT_POS,
     OBS_DIM,
     DuckPlayer,
     build_model,
     run_episode,
+    sha256_file,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -56,5 +58,36 @@ def test_policy_output_is_finite_and_shaped():
 
 def test_short_episode_runs():
     result = run_episode(seconds=1.0)
-    assert result.all_finite
-    assert result.seconds_survived > 0
+    assert result.all_finite and not result.diverged
+    assert not result.fell
+    assert result.seconds_survived == pytest.approx(1.0)
+    assert result.onnx_sha256 == sha256_file(DEFAULT_ONNX)
+
+
+def test_joint_order_matches_expected_names():
+    player = DuckPlayer(build_model(), DEFAULT_ONNX, period_steps=40)
+    assert tuple(player.policy_joints) == EXPECTED_JOINTS
+
+
+def test_joint_order_mismatch_is_rejected(monkeypatch):
+    import biped.play_onnx as mod
+
+    swapped = (EXPECTED_JOINTS[1], EXPECTED_JOINTS[0], *EXPECTED_JOINTS[2:])
+    monkeypatch.setattr(mod, "EXPECTED_JOINTS", swapped)
+    with pytest.raises(ValueError, match="関節の並び"):
+        mod.DuckPlayer(build_model(), DEFAULT_ONNX, period_steps=40)
+
+
+def test_non_finite_observation_is_not_fed_to_policy():
+    player = DuckPlayer(build_model(), DEFAULT_ONNX, period_steps=40)
+    player.reset()
+    player.data.qpos[player.qadr[0]] = np.nan
+    before = player.phase_i
+    assert player.step_control(np.zeros(7)) is False
+    assert player.phase_i == before  # 方策も状態更新も実行されていない
+
+
+def test_result_records_conditions():
+    result = run_episode(seconds=0.2, joint={"damping": 0.5})
+    assert result.joint == {"damping": 0.5}
+    assert len(result.onnx_sha256) == 64

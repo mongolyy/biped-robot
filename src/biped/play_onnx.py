@@ -15,6 +15,7 @@ ONNX 方策（観測101次元・行動14次元）を 50Hz で動かして歩行�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from dataclasses import asdict, dataclass
@@ -35,6 +36,12 @@ INIT_POS = np.array(
     + [0.0, 0.0, 0.0, 0.0]  # neck_pitch, head_pitch, head_yaw, head_roll
     + [-0.003, -0.065, 0.635, 1.379, -0.796]  # 右脚
 )
+# INIT_POS の並び（左脚 5、頭 4、右脚 5）に対応する関節名。MJCF の順序が変わったら止める。
+EXPECTED_JOINTS = (
+    "left_hip_yaw", "left_hip_roll", "left_hip_pitch", "left_knee", "left_ankle",
+    "neck_pitch", "head_pitch", "head_yaw", "head_roll",
+    "right_hip_yaw", "right_hip_roll", "right_hip_pitch", "right_knee", "right_ankle",
+)  # fmt: skip
 ACTION_SCALE = 0.25
 CONTROL_STEPS = 10  # 物理 2ms × 10 = 制御 20ms（50Hz）
 OBS_DIM = 101
@@ -48,7 +55,8 @@ FALL_HEIGHT_M = (
 class EpisodeResult:
     seconds_requested: float
     seconds_survived: float
-    fell: bool
+    fell: bool  # 高さ判定による転倒のみ。数値の発散は diverged で表す
+    diverged: bool  # 観測または行動が非有限になった
     forward_m: float
     lateral_m: float
     period_steps: int
@@ -56,6 +64,14 @@ class EpisodeResult:
     kp: float
     force_limit: float
     all_finite: bool
+    # 実験条件の復元用（F08）。None は MJCF の値のまま。
+    joint: dict[str, float]
+    onnx_path: str
+    onnx_sha256: str
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def build_model(
@@ -149,7 +165,11 @@ class DuckPlayer:
             for j in range(model.njnt)
         ]
         self.policy_joints = [n for n in names if n and n not in ANTENNAS]
-        assert len(self.policy_joints) == ACT_DIM
+        if tuple(self.policy_joints) != EXPECTED_JOINTS:
+            raise ValueError(
+                "関節の並びが INIT_POS の想定と異なる: "
+                f"{self.policy_joints} != {list(EXPECTED_JOINTS)}"
+            )
         jid = [
             mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n)
             for n in self.policy_joints
@@ -249,9 +269,11 @@ class DuckPlayer:
     def step_control(self, command: np.ndarray) -> bool:
         """制御1周期（20ms）進める。観測・行動が有限なら True。"""
         obs = self.observe(command)
+        if not np.all(np.isfinite(obs)):
+            return False  # 非有限の観測は方策に渡さず、状態も更新しない
         self.phase_i = (self.phase_i + 1) % self.period_steps
         action = self.session.run(None, {"obs": obs[None]})[0][0]
-        finite = bool(np.all(np.isfinite(obs)) and np.all(np.isfinite(action)))
+        finite = bool(np.all(np.isfinite(action)))
         self.last = [action.copy(), self.last[0], self.last[1]]
         self.motor_targets = INIT_POS + action * ACTION_SCALE
         for a, q in zip(self.act_idx, self.motor_targets):
@@ -289,8 +311,8 @@ def run_episode(
         if recorder is not None:
             recorder.add(player.data)
         height = player.data.xpos[player.trunk][2]
-        if not finite or height < FALL_HEIGHT_M:
-            fell = True
+        fell = bool(height < FALL_HEIGHT_M)
+        if not finite or fell:
             survived = i + 1
             break
     if recorder is not None:
@@ -300,6 +322,7 @@ def run_episode(
         seconds_requested=seconds,
         seconds_survived=survived * CONTROL_STEPS * model.opt.timestep,
         fell=fell,
+        diverged=not finite,
         forward_m=float(end[0] - start[0]),
         lateral_m=float(end[1] - start[1]),
         period_steps=period_steps,
@@ -307,6 +330,9 @@ def run_episode(
         kp=float(model.actuator_gainprm[0][0]),
         force_limit=float(model.actuator_forcerange[0][1]),
         all_finite=finite,
+        joint=dict(joint or {}),
+        onnx_path=str(onnx_path),
+        onnx_sha256=sha256_file(onnx_path),
     )
 
 
