@@ -1,0 +1,25 @@
+# 関節可動域の正本（docs/design/safety_comms_design.md 3.6、Issue #39）。
+# MJCF（src/biped/model.py の生成物）とは tests/test_model.py が照合する。
+#
+# 状態：暫定。値は流用元 Open Duck Mini v2 の MJCF（reuse-register R01、
+# commit b23317a）の関節 range をそのまま写したもの。自機の機構（フェーズ6）で
+# 確定するまで、実機の指令制限器・サーボの角度制限には使わない。
+# 変化率の上限は未確定（TBD）。決まるまで null とする。
+# 単位：角度は rad、変化率は rad/s。
+version: 1
+status: provisional
+source:
+  repository: https://github.com/apirrone/Open_Duck_Mini
+  commit: b23317a485b3cec7d8417f352478778b3475173c
+  file: mini_bdx/robots/open_duck_mini_v2/robot.xml
+joints:
+  left_hip_yaw:    {min: -0.523599, max: 0.523599, max_rate: null}
+  left_hip_roll:   {min: -0.436332, max: 0.436332, max_rate: null}
+  left_hip_pitch:  {min: -1.22173,  max: 0.523599, max_rate: null}
+  left_knee:       {min: -1.5708,   max: 1.5708,   max_rate: null}
+  left_ankle:      {min: -1.5708,   max: 1.5708,   max_rate: null}
+  right_hip_yaw:   {min: -0.523599, max: 0.523599, max_rate: null}
+  right_hip_roll:  {min: -0.436332, max: 0.436332, max_rate: null}
+  right_hip_pitch: {min: -0.523599, max: 1.22173,  max_rate: null}
+  right_knee:      {min: -1.5708,   max: 1.5708,   max_rate: null}
+  right_ankle:     {min: -1.5708,   max: 1.5708,   max_rate: null}

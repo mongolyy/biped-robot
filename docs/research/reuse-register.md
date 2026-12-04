@@ -11,7 +11,7 @@ ADR-0010 に基づき、流用・参照した外部資産を記録する。取�
 
 | ID | 資産 | URL | ブランチ/タグ | commit | 取得日 | ライセンス | 用途 | 取り込み先 | 改変 | 状態 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| R01 | Open_Duck_Mini | https://github.com/apirrone/Open_Duck_Mini | v2 | b23317a485b3cec7d8417f352478778b3475173c | 2026-12-03 | Apache-2.0 | CAD/STL、MJCF、ONNX方策 | third_party/open_duck_mini（git submodule） | なし | 取り込み済み（実行評価は未実施） |
+| R01 | Open_Duck_Mini | https://github.com/apirrone/Open_Duck_Mini | v2 | b23317a485b3cec7d8417f352478778b3475173c | 2026-12-03 | Apache-2.0 | CAD/STL、MJCF、ONNX方策 | third_party/open_duck_mini（git submodule） | 上流は無改変。`src/biped/model.py` がメモリ上で頭部系の関節を除き自由関節を付ける（#39） | 取り込み済み（実行評価は未実施） |
 | R02 | Open_Duck_Playground | https://github.com/apirrone/Open_Duck_Playground | main | b9be205ac64488c23504ca42e5ec790337adeec3 | — | 未確認（5ファイルのみ Apache-2.0） | 学習環境・報酬 | 未取得（参照のみ） | — | 調査済み |
 | R03 | Open_Duck_Mini_Runtime | https://github.com/apirrone/Open_Duck_Mini_Runtime | v2 | 1d6ccf61859c3ff3f06a2d26e1456ad1404cdbce | — | 未確認 | 実機ランタイム | 未取得（参照のみ） | — | 調査済み |
 | R04 | Open_Duck_reference_motion_generator | https://github.com/apirrone/Open_Duck_reference_motion_generator | main | 3d7bc6fd80e6c35587b2a5279314d946cf63456b | — | 未確認 | 参照モーション | 未取得（参照のみ） | — | 調査済み |
