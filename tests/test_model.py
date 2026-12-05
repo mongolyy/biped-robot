@@ -98,6 +98,34 @@ def test_load_joint_limits_rejects_inverted_range(tmp_path):
         load_joint_limits(path)
 
 
+def test_load_joint_limits_rejects_equal_range(tmp_path):
+    def mutate(data):
+        knee = data["joints"]["left_knee"]
+        knee["min"] = knee["max"]
+
+    path = _write_limits(tmp_path, mutate)
+    with pytest.raises(ValueError, match="left_knee"):
+        load_joint_limits(path)
+
+
+def test_load_joint_limits_rejects_zero_max_rate(tmp_path):
+    path = _write_limits(
+        tmp_path,
+        lambda data: data["joints"]["left_ankle"].__setitem__("max_rate", 0),
+    )
+    with pytest.raises(ValueError, match="left_ankle: max_rate must be positive"):
+        load_joint_limits(path)
+
+
+def test_load_joint_limits_accepts_positive_max_rate(tmp_path):
+    path = _write_limits(
+        tmp_path,
+        lambda data: data["joints"]["right_hip_yaw"].__setitem__("max_rate", 1.5),
+    )
+    limits = load_joint_limits(path)
+    assert limits["right_hip_yaw"]["max_rate"] == pytest.approx(1.5)
+
+
 def test_load_joint_limits_rejects_unknown_joint(tmp_path):
     def mutate(data):
         data["joints"]["head_yaw"] = {"min": -1.0, "max": 1.0, "max_rate": None}
