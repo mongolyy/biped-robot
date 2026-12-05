@@ -11,8 +11,9 @@ Artifacts are written to runs/<run_id>/ (ignored by Git):
     model.zip      final model
     tensorboard/   TensorBoard logs
 
-ADR-0003 stays Proposed. This entry point is the Walker2d check (T02),
-not the choice between Stable-Baselines3 and Open Duck Playground (#18).
+Stable-Baselines3 PPO is the chosen learning platform (ADR-0003). The default
+environment is the Walker2d check (T02); the own-model environment is
+BipedWalk-v0 (--env BipedWalk-v0, biped.envs).
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
+import biped.envs  # noqa: F401  (BipedWalk-v0 の登録)
 from biped.runmeta import environment_info, git_state, new_run_id, now_iso
 
 DEFAULT_ENV_ID = "Walker2d-v5"

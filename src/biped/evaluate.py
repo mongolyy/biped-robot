@@ -22,6 +22,7 @@ import gymnasium as gym
 import numpy as np
 from stable_baselines3 import PPO
 
+import biped.envs  # noqa: F401  (BipedWalk-v0 の登録)
 from biped.runmeta import environment_info, git_state, now_iso
 
 DEFAULT_EPISODES = 10
