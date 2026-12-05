@@ -22,6 +22,8 @@ import gymnasium as gym
 import mujoco
 import numpy as np
 
+import biped.envs  # noqa: F401  (BipedWalk-v0 の登録)
+
 DEFAULT_ENV_ID = "Walker2d-v5"
 
 
