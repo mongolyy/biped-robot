@@ -19,7 +19,8 @@
 - SSD: 1TB
 - OS: Windows 11 / WSL2 Ubuntu
 - NVIDIA GPUなし
-- Python / uv
+- Python / uv（学習・シミュレーション）
+- Rust / cargo（Pi 上の実機ランタイム。ADR-0013）
 - MuJoCo / Gymnasium
 - Stable-Baselines3 / PPO
 
@@ -88,10 +89,10 @@
 - 原則として Issue 単位でブランチと PR を作成し、PR 本文に `Closes #番号` を書く。
 - Issue には目的、関連要件ID、関連ADR、実施内容、完了条件、依存関係、見積工数（人間・AI・計算機）を書く。
 - 実行区分をラベルで示す: `exec:ai`（AI完結）、`exec:human`（人間の判断・作業）、`exec:hardware`（実機作業）。
-- PR 作成前にローカルで `uv run ruff check`、`uv run ruff format --check`、`uv run pytest` を通す（Python プロジェクト作成後）。
+- PR 作成前にローカルで `uv run ruff check`、`uv run ruff format --check`、`uv run pytest` を通す（Python プロジェクト作成後）。`runtime/`（Rust）を変更した場合は、`runtime/` で `cargo fmt --check`、`cargo clippy -- -D warnings`、`cargo test` も通す。
 - PR 本文は簡潔に書く（書き方は .github/pull_request_template.md の注釈に従う）。
 - CodeRabbit の指摘は根拠に照らして評価する。妥当なものは修正してスレッドに返信し、採用しないものはスレッドで理由を返信して PR 本文に要約を残す。設計変更を伴う指摘はユーザーに判断を仰ぐ。
-- PR のマージ、レビュースレッドの解決、実機の駆動試験、電源操作は行わない。人間が行う。
+- PR のマージ、レビュースレッドの解決、実機の駆動試験、電源操作、Raspberry Pi へのデプロイ（ssh・scp を含む）とランタイムの起動は行わない。人間が行う（ADR-0013）。
 - `exec:hardware` の作業では手順書・試験仕様・コードの作成までを行い、駆動試験はユーザーの承認後に人間が実施する。
 - GitHub の操作は gh CLI を優先する。ラベル・マイルストーン・Projects・ブランチ保護の変更と Issue の一括登録は、事前にユーザーの承認を得る。
 

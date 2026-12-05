@@ -1,8 +1,8 @@
 # ADR-0013 Pi 上の実機ランタイムを Rust で実装する
 
-- 状態：Proposed
+- 状態：Accepted（2026-12-05、ユーザー承認。PR #53 のマージ後に確認）
 - 日付：2026-12-05
-- 決定者：（Proposed の間は空欄）
+- 決定者：ユーザー
 - 関連：F05、F06、F08、N03、N04、基本設計書 1章（実機ホスト・実機制御）・4章（パス）、docs/design/safety_comms_design.md、docs/test/test_spec.md（T04・T05・T09）、ADR-0003、ADR-0004、ADR-0008、ADR-0010、変更提案 P6
 
 ## 状況
@@ -17,7 +17,7 @@
 - 【事実】STS3215 に対応した Rust のライブラリ rustypot がある（pollen-robotics、Apache-2.0。reuse-register に記録済み）。Python から使う場合に未確認だった aarch64 の wheel の問題は、Rust から直接使えば無くなる。
 - 【未検証】Pi Zero 2W（aarch64、RAM 512MB）上で、Rust から ONNX 方策を推論するライブラリ（tract、ort）が動くか。性能もまだ測っていない。
 
-## 決定（案）
+## 決定
 
 ### 範囲と構成
 
@@ -88,7 +88,7 @@
 
 ## 結果
 
-### 文書への影響（Accepted になったら更新する）
+### 文書への影響（2026-12-05 に更新済み）
 
 | 文書 | 更新内容 |
 |---|---|
@@ -96,7 +96,7 @@
 | docs/design/safety_comms_design.md | 1章の図の「Python」と「Python の例外」（panic・デッドロック・ハングに変える）、3.5 の手順 4（自動再起動しない）、4章（異常「ランタイムの異常終了・panic → Cat0（外部 watchdog）」を追加）、E12 の「Python の遅延の監視」、5.2 の GC の記述、5.5（GC の制御）、7章 #4（watchdog はトグルを監視）・#9（実機テストの除外を cargo にも広げる）、W4（トグル監視） |
 | docs/test/test_spec.md | T05 5-6（スレッドごとの panic、デッドロック、パルスが High／Low で止まる場合）、5-4（NaN が変換に入り込まないこと） |
 | ADR-0004 | 適用範囲を学習・シミュレーション側に限ると追記する |
-| CLAUDE.md、AGENTS.md、docs/development_process.md、CI | 開発環境に Rust を追加、PR 前のチェックと CI に cargo の3コマンドを追加 |
+| CLAUDE.md、AGENTS.md、docs/development_process.md、CI | 開発環境に Rust を追加、PR 前のチェックに cargo の3コマンドを追加。CI への追加は `runtime/` を作るときに行う |
 | docs/wbs.md | 7.2（ランタイム）の内容に Rust と試作を反映する |
 
 feasibility 調査の 5章（定期信号はメインループの中で出す）は、本 ADR の決定 10（安全監督が、制御ループの処理を確かめた周期だけ出す）に置き換わる。調査の記録は書き換えない。
@@ -111,7 +111,7 @@ feasibility 調査の 5章（定期信号はメインループの中で出す）
 - 安全の層の分け方は変わらない（決定 7・8）。
 - 安全監督を GC から切り離すという課題（safety_comms_design.md 5.2）は、Rust では GC が無いので小さくなる。ただし、推論やログと切り離す設計（スレッド・優先度）は引き続き必要である。
 - 言語を変えることで新しく生じるリスク（スレッドの panic で定期信号が止まらない、`as` による NaN の丸め、設定の `None` の誤読、Python とのずれ）には、決定 9〜17 で対処する。
-- 2026-12-05 に safety-reviewer のレビューを受け、指摘を反映した。Accepted にするかどうかはユーザーが判断する。
+- 2026-12-05 に safety-reviewer のレビューを受け、指摘を反映した。同日、ユーザーが承認した。
 
 ### リスクと見直し条件
 
