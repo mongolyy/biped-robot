@@ -11,7 +11,7 @@ ADR-0010 に基づき、流用・参照した外部資産を記録する。取�
 
 | ID | 資産 | URL | ブランチ/タグ | commit | 取得日 | ライセンス | 用途 | 取り込み先 | 改変 | 状態 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| R01 | Open_Duck_Mini | https://github.com/apirrone/Open_Duck_Mini | v2 | b23317a485b3cec7d8417f352478778b3475173c | 2026-12-03 | Apache-2.0 | CAD/STL、MJCF、ONNX方策 | third_party/open_duck_mini（git submodule） | 上流は無改変。`src/biped/model.py` がメモリ上で頭部系の関節を除き自由関節を付ける（#39） | 取り込み済み（実行評価は未実施） |
+| R01 | Open_Duck_Mini | https://github.com/apirrone/Open_Duck_Mini | v2 | b23317a485b3cec7d8417f352478778b3475173c | 2026-12-03 | Apache-2.0 | CAD/STL、MJCF、ONNX方策 | third_party/open_duck_mini（git submodule） | 上流は無改変。`src/biped/model.py` がメモリ上で頭部系の関節を除き、`configs/joint_limits.yaml` の可動域を脚へ書き、自由関節を付ける（#39） | 取り込み済み（実行評価は未実施） |
 | R02 | Open_Duck_Playground | https://github.com/apirrone/Open_Duck_Playground | main | b9be205ac64488c23504ca42e5ec790337adeec3 | — | 未確認（5ファイルのみ Apache-2.0） | 学習環境・報酬 | 未取得（参照のみ） | — | 調査済み |
 | R03 | Open_Duck_Mini_Runtime | https://github.com/apirrone/Open_Duck_Mini_Runtime | v2 | 1d6ccf61859c3ff3f06a2d26e1456ad1404cdbce | — | 未確認 | 実機ランタイム | 未取得（参照のみ） | — | 調査済み |
 | R04 | Open_Duck_reference_motion_generator | https://github.com/apirrone/Open_Duck_reference_motion_generator | main | 3d7bc6fd80e6c35587b2a5279314d946cf63456b | — | 未確認 | 参照モーション | 未取得（参照のみ） | — | 調査済み |
@@ -46,13 +46,15 @@ Open_Duck_Mini は `third_party/open_duck_mini` の git submodule として固�
 - この commit の blob 合計は 182,833,632 bytes で、作業ツリーは約 176MB だった【事実、`git trees` API と取得後の `du`】。最大ファイルは `print/mods/v2_Jaimes_Mods/Mini BDX V2 Jaimes Mods.step`（63,876,418 bytes）で、GitHub が警告する 50MB を超える。履歴に実体をコピーすると、本リポジトリが恒久的にその容量を抱える。
 - 下記 U04〜U08 は、親リポジトリが Apache-2.0 でも個別資産への適用が未確認である。未確認の実体は本リポジトリの git オブジェクトにしていない。submodule は上流の commit を指し、本リポジトリのオブジェクトとしては gitlink だけを持つ。
 
-初期化（テストと T01 には不要）:
+初期化:
 
 ```bash
 git submodule update --init third_party/open_duck_mini
 ```
 
-CI（`.github/workflows/ci.yml`）は `actions/checkout` の既定のまま submodule を取得しない。`tests/` は submodule の中身に依存しない。`uv run ruff` は `third_party/` を除外する（サブモジュールを初期化しても上流の Python を検査しない）。
+`tests/test_inspect_mjcf.py` と `tests/test_model.py` のモデル試験は、このサブモジュールの MJCF を読む。未初期化のときは skip され、pytest が成功しても F03（自機モデルの読み込み、10自由度、質量、関節制限、接触）は確認されていない。`tests/test_model.py` の可動域ファイルの検査（非有限値の拒否）と、T01（Walker2d）のテストはサブモジュールを使わない。
+
+CI（`.github/workflows/ci.yml`）は `actions/checkout` の既定のまま submodule を取得しない。そのため CI の pytest 成功は F03 の確認を含まない。`uv run ruff` は `third_party/` を除外する（サブモジュールを初期化しても上流の Python を検査しない）。
 
 この commit に含まれる主なパス【事実】:
 

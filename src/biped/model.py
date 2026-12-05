@@ -1,11 +1,19 @@
 """自機 MJCF（10自由度・頭部固定）を流用元から生成する（Issue #39、ADR-0005・0010）。
 
-流用元の `third_party/open_duck_mini` は編集しない。読み込んだモデルに対し、
-次の変更だけをメモリ上で行う（差分は docs/research/2026-12-biped-mjcf-diff.md）。
+流用元の `third_party/open_duck_mini` は編集しない（Apache-2.0、reuse-register R01。
+NOTICE は無い）。読み込んだモデルに対し、次の変更だけをメモリ上で行う
+（差分は docs/research/2026-12-biped-mjcf-diff.md）。
 
 - 頭部系（首・頭 4 関節、アンテナ 2 関節）の関節とアクチュエータを除く。
   body は親に固定され、質量・慣性・形状はそのまま残る（同等質量のダミー）。
+  この質量は流用元スライサの推定であり、自機の実測質量ではない。
+- 脚 10 関節の可動域を `configs/joint_limits.yaml`（正本、値は暫定）で上書きする。
+  位置指令の ctrlrange は流用元の inheritrange により可動域に従う。
 - 胴体 `base` に自由関節を付ける（流用元は固定）。
+
+サーボ定数（kp、力の上限、damping、frictionloss、armature）は上書きしない。
+ADR-0009 の STS3215 7.4V 版は、流用元が同定した版と同じだからである。
+力の上限 ±5.2 N·m の根拠は未確認で、カタログのストールとしては扱わない。
 
 使い方:
     git submodule update --init third_party/open_duck_mini
@@ -14,6 +22,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import mujoco
@@ -38,26 +47,84 @@ FIXED_JOINT_NAMES = (
     "left_antenna",
     "right_antenna",
 )
+# 流用元 robot.xml の position 既定（BAM の feetech_sts3215_7_4V を MuJoCo 単位へ
+# 変換した値、という docs/sim2real.md の記述）。自機では未同定のため上書きしない。
+# 力の上限はカタログの 7.4V ストール（19.5 kg·cm）より大きい。根拠は未確認。
+UPSTREAM_SERVO_KP = 9.5
+UPSTREAM_SERVO_FORCERANGE_NM = (-5.2, 5.2)
+UPSTREAM_SERVO_DAMPING = 1.0
+UPSTREAM_SERVO_FRICTIONLOSS = 0.01
+UPSTREAM_SERVO_ARMATURE = 0.01
 
 
-def build_spec(scene: Path = UPSTREAM_SCENE) -> mujoco.MjSpec:
+def _require_finite(name: str, key: str, value: object) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name}.{key} must be a number, got {type(value).__name__}")
+    if not math.isfinite(value):
+        raise ValueError(f"{name}.{key} is not finite: {value}")
+
+
+def load_joint_limits(path: Path = JOINT_LIMITS_PATH) -> dict[str, dict]:
+    """configs/joint_limits.yaml の関節別の設定を返す。
+
+    min・max と、null でない max_rate は有限の数であること。max_rate: null は
+    「制限なし」ではない。変化率の上限が未確定であることを表し、この関数は
+    変化率をモデルへ書かない。status が provisional の間、値は実機の指令制限
+    にもサーボの角度制限にも使わない。
+    """
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("joints"), dict):
+        raise TypeError("joint limits must be a mapping with a joints mapping")
+    joints: dict[str, dict] = data["joints"]
+    missing = sorted(set(LEG_JOINT_NAMES) - set(joints))
+    unknown = sorted(set(joints) - set(LEG_JOINT_NAMES))
+    if missing or unknown:
+        raise ValueError(
+            "joint limits must name exactly the 10 leg joints: "
+            f"missing={missing} unknown={unknown}"
+        )
+    for name, limits in joints.items():
+        if not isinstance(limits, dict):
+            raise TypeError(f"{name} must be a mapping")
+        _require_finite(name, "min", limits.get("min"))
+        _require_finite(name, "max", limits.get("max"))
+        if limits["min"] >= limits["max"]:
+            raise ValueError(f"{name}: min must be < max")
+        if "max_rate" not in limits:
+            raise ValueError(f"{name}: max_rate is required (use null if unknown)")
+        rate = limits["max_rate"]
+        if rate is not None:
+            _require_finite(name, "max_rate", rate)
+            if rate <= 0:
+                raise ValueError(f"{name}: max_rate must be positive")
+    return joints
+
+
+def _apply_joint_limits(spec: mujoco.MjSpec, limits: dict[str, dict]) -> None:
+    """可動域の正本を脚関節へ書く。ctrlrange は inheritrange が追従する。"""
+    for name in LEG_JOINT_NAMES:
+        spec.joint(name).range[:] = [limits[name]["min"], limits[name]["max"]]
+
+
+def build_spec(
+    scene: Path = UPSTREAM_SCENE,
+    limits_path: Path = JOINT_LIMITS_PATH,
+) -> mujoco.MjSpec:
     """流用元から自機の MjSpec を作る。"""
     spec = mujoco.MjSpec.from_file(str(scene))
     for name in FIXED_JOINT_NAMES:
         spec.delete(spec.actuator(name))
         spec.delete(spec.joint(name))
+    _apply_joint_limits(spec, load_joint_limits(limits_path))
     spec.body("base").add_freejoint()
     return spec
 
 
-def load_model(scene: Path = UPSTREAM_SCENE) -> mujoco.MjModel:
-    return build_spec(scene).compile()
-
-
-def load_joint_limits(path: Path = JOINT_LIMITS_PATH) -> dict[str, dict]:
-    """configs/joint_limits.yaml の関節別の設定を返す。"""
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return data["joints"]
+def load_model(
+    scene: Path = UPSTREAM_SCENE,
+    limits_path: Path = JOINT_LIMITS_PATH,
+) -> mujoco.MjModel:
+    return build_spec(scene, limits_path).compile()
 
 
 def main() -> None:
