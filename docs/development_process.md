@@ -23,7 +23,7 @@
 | ユーザー | 優先順位と設計判断の承認、PR の最終承認・マージ、実機の駆動試験・電源操作 | — |
 | Claude Code | 設計・実装・テスト・PR作成、CodeRabbit 指摘の評価と修正、ADR 草案 | マージ、実機駆動、電源操作、重要な設計変更の独断 |
 | CodeRabbit | PR の独立レビュー、静的解析ツールの実行 | コードの書き換え、承認（`.coderabbit.yaml` で無効化） |
-| GitHub Actions | ruff（静的解析）と pytest（自動テスト） | 長時間の学習 |
+| GitHub Actions | ruff（静的解析）と pytest（自動テスト）。`runtime/`（Rust、ADR-0013）を作った時点で cargo fmt・clippy・test を追加する | 長時間の学習、実機を使うテスト |
 
 ## 3. 作業の流れ
 
