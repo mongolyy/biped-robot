@@ -61,5 +61,5 @@
 ## 6. 未検証事項
 
 - 自機の環境で、SB3 PPO の 1 ステップのうち環境側が占める割合（#40 で測る）。
-- Pi Zero 2W で Python＋numpy＋onnxruntime＋サーボ通信のメモリ、GC の停止、周期のばらつき（ADR-0015 決定 28 の試作）。
+- Pi Zero 2W で Python＋numpy＋onnxruntime＋サーボ通信のメモリ、GC の停止、周期のばらつき（ADR-0015 決定 34 の試作）。
 - 調査時のネットワーク設定で docs.rs、pyo3.rs、mujoco.readthedocs.io などに接続できず、一部の公式ドキュメントは読めていない。
