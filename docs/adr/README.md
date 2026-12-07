@@ -18,6 +18,6 @@
 | 0012 | TAKTによる自律開発基盤の採用 | Proposed（PoC前） |
 | 0013 | Pi 上の実機ランタイムを Rust で実装する | Accepted（2026-12-05、ユーザー承認） |
 | 0014 | watchdog の遮断時間 W2 の決め方とサーボ電源の電圧入力 | Accepted（2026-12-06、ユーザー承認） |
-| 0015 | Pi 上の実機ランタイムを Python で実装する（ADR-0013 の置き換え） | Proposed |
+| 0015 | Pi 上の実機ランタイムを Python で実装する（ADR-0013 の置き換え） | Accepted（2026-12-07、ユーザー承認） |
 
 状態：Proposed → Accepted / Rejected → （置き換え時）Superseded by NNNN
