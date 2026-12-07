@@ -1,6 +1,6 @@
 # ADR-0013 Pi 上の実機ランタイムを Rust で実装する
 
-- 状態：Accepted（2026-12-05、ユーザー承認。PR #53 のマージ後に確認）
+- 状態：Superseded by 0015（2026-12-07。当初の承認：2026-12-05、PR #53）
 - 日付：2026-12-05
 - 決定者：ユーザー
 - 関連：F05、F06、F08、N03、N04、基本設計書 1章（実機ホスト・実機制御）・4章（パス）、docs/design/safety_comms_design.md、docs/test/test_spec.md（T04・T05・T09）、ADR-0003、ADR-0004、ADR-0008、ADR-0010、変更提案 P6
