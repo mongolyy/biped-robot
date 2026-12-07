@@ -2,6 +2,7 @@
 # - Python プロジェクト（pyproject.toml）ができるまでは Python ジョブを省略し、その旨を表示する。
 # - 長時間の学習は CI で実行しない（tests 側で slow marker により分離する）。
 # - ワークフロー・YAML・Markdown の静的解析は CodeRabbit のツール（actionlint 等）に任せる。
+# - Pi のランタイム（src/biped/common/・src/biped/runtime/）を作る PR で、mypy の厳格モードの手順を追加する（ADR-0015 決定 24・32）。
 name: CI
 
 on:
