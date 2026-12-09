@@ -53,12 +53,23 @@
 
    結果は `runs/<run_id>/`（Git 管理外）に保存されます。
 
+7. 自機モデルを学習し、仮想歩行（T03-b）と関節トルク（#41）を評価する
+
+   手順は [docs/test/results/T03.md](docs/test/results/T03.md)。
+
+   ```bash
+   uv run biped-train --env BipedWalk-v0 --timesteps 50000000 --n-envs 4 --seed 0
+   uv run biped-t03 runs/<run_id>
+   uv run biped-torque runs/<run_id>/t03_nominal.json
+   ```
+
 ## 構成
 
 | パス | 内容 |
 |---|---|
 | src/biped/sim_check.py | シミュレーションの動作確認（T01） |
 | src/biped/train.py・evaluate.py・runmeta.py | PPO 学習、独立評価、run メタデータ（T02） |
+| src/biped/t03.py・torque.py | 仮想歩行の評価（T03-b）、関節トルクとゲートの比較（#41） |
 | tests/ | pytest |
 | docs/ | 要件・設計・ADR・調査・試験・WBS |
 | third_party/open_duck_mini | Open Duck Mini の submodule（ADR-0010）。記録は docs/research/reuse-register.md |
