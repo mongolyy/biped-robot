@@ -45,7 +45,7 @@
 
 ### フェーズ3 MuJoCo環境構築・流用資産の取得
 - [ ] 3.1 uv プロジェクト初期化、pytest（CC）
-- [ ] 3.2 NucBox（WSL2）で `uv sync` と T01 を実行（人 2h）
+- [x] 3.2 NucBox（WSL2）で `uv sync` と T01 を実行（人 2h）：2026-12-11 合格。記録は docs/test/results/T01.md
 - [ ] 3.3 Open Duck Mini をサブモジュールまたは third_party として取得し、reuse-register に commit ID を記録。ライセンス未確認の資産は作者への確認方法を整理（CC、人 1h：問い合わせ）
 - [ ] 3.4 MJCF の関節構成・質量・サーボのパラメータを確認し、ADR-0004/0008 の未確認事項を解消（CC）
 - **完了条件**：T01合格。流用資産の出所を記録済み。関節構成を確認済み
