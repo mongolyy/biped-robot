@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import torch
 from stable_baselines3 import PPO
+from stable_baselines3.common.env_util import make_vec_env
 
 from biped.evaluate import (
     EVAL_FILE,
@@ -17,7 +18,14 @@ from biped.evaluate import (
     seeds_overlap,
 )
 from biped.runmeta import git_state, new_run_id
-from biped.train import MODEL_FILE, TrainConfig, allocate_run_dir, train
+from biped.train import (
+    MODEL_FILE,
+    RELOAD_CHECK_STEPS,
+    TrainConfig,
+    allocate_run_dir,
+    reload_check,
+    train,
+)
 
 
 @pytest.fixture(scope="module")
@@ -78,6 +86,28 @@ def test_saved_model_reloads(trained_run):
     assert model.batch_size == 16
     assert model.learning_rate == 3e-4
     assert model.policy.net_arch == {"pi": [64, 64], "vf": [64, 64]}
+
+
+def test_reloaded_model_returns_same_actions(trained_run):
+    # T02 criterion 2: same deterministic actions before saving and after reloading.
+    meta = json.loads((trained_run / "metadata.json").read_text(encoding="utf-8"))
+    check = meta["reload_check"]
+    assert check["n_observations"] == RELOAD_CHECK_STEPS
+    assert 0.0 <= check["max_abs_action_diff"] <= 1e-6
+
+
+def test_reload_check_detects_different_parameters(trained_run, tmp_path):
+    env = make_vec_env("Walker2d-v5", n_envs=1, seed=0)
+    try:
+        model = PPO.load(trained_run / MODEL_FILE, env=env, device="cpu")
+        with torch.no_grad():
+            for param in model.policy.parameters():
+                param.add_(0.1)
+        check = reload_check(model, env, trained_run / MODEL_FILE, steps=8)
+    finally:
+        env.close()
+    assert check["n_observations"] == 8
+    assert check["max_abs_action_diff"] > 1e-3
 
 
 def test_evaluate_runs_ten_independent_episodes(trained_run):
