@@ -20,6 +20,8 @@
    uv sync --locked
    ```
 
+   Open Duck Mini の実体（`third_party/open_duck_mini`、約 176MB）はテストと T01 には不要です。使うときだけ `git submodule update --init third_party/open_duck_mini` を実行します。出所とライセンスは [docs/research/reuse-register.md](docs/research/reuse-register.md) です。
+
 3. テストを実行する（T01）
 
    ```bash
@@ -40,10 +42,23 @@
 
    ランダムな行動を与えているため、Walker2d はすぐに転びます。これは正常な動作です（歩行は学習後に確認します）。
 
+6. 学習・保存・評価する（T02）
+
+   正式な 10 万ステップの判定は NucBox K6（WSL2）で行う。手順と未実施の記録は [docs/test/results/T02.md](docs/test/results/T02.md)。
+
+   ```bash
+   uv run biped-train --timesteps 100000 --seed 0
+   uv run biped-eval runs/<run_id>
+   ```
+
+   結果は `runs/<run_id>/`（Git 管理外）に保存されます。
+
 ## 構成
 
 | パス | 内容 |
 |---|---|
 | src/biped/sim_check.py | シミュレーションの動作確認（T01） |
+| src/biped/train.py・evaluate.py・runmeta.py | PPO 学習、独立評価、run メタデータ（T02） |
 | tests/ | pytest |
 | docs/ | 要件・設計・ADR・調査・試験・WBS |
+| third_party/open_duck_mini | Open Duck Mini の submodule（ADR-0010）。記録は docs/research/reuse-register.md |

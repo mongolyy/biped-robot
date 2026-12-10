@@ -1,0 +1,92 @@
+name: タスク
+description: WBS の実行タスク（実装・調査・文書・試験・実機作業）
+title: "[タスク] "
+labels: ["type:task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        開発フェーズは Milestone、進捗は GitHub Projects で管理します。ここには作業内容と完了条件を書きます。
+        実機の駆動を含む場合は「実行区分」で「実機作業」を選び、試験前にユーザーの承認を得てください。
+
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 目的
+      description: なぜこの作業が必要か。1〜3行。
+    validations:
+      required: true
+
+  - type: input
+    id: requirements
+    attributes:
+      label: 関連要件・試験ID
+      description: 例 F01, T01, N02。該当なしの場合は「なし」。
+    validations:
+      required: true
+
+  - type: input
+    id: adr
+    attributes:
+      label: 関連ADR
+      description: 例 ADR-0005。新たにADRが必要な場合は「新規作成」。該当なしの場合は「なし」。
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: 実施内容
+      description: やること。やらないことがあれば明記する。
+    validations:
+      required: true
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 完了条件
+      description: 検証できる形で書く（コマンド、評価指標、成果物のパス）。
+      value: |
+        - [ ] 
+    validations:
+      required: true
+
+  - type: input
+    id: depends
+    attributes:
+      label: 依存関係
+      description: 先に完了が必要な Issue（例 #3, #5）。なければ「なし」。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: executor
+    attributes:
+      label: 実行区分
+      description: ラベル exec:* と一致させる。
+      options:
+        - AI完結（Claude Code が実装・テスト・PR作成まで実施。人間はレビューとマージのみ）
+        - 人間の判断・作業が必要（設計判断、発注、見積、手元PCでの計測など）
+        - 実機作業（組立・通電・駆動試験。人間の承認と立会いが必須）
+    validations:
+      required: true
+
+  - type: textarea
+    id: estimate
+    attributes:
+      label: 見積工数
+      description: |
+        人間の作業時間と、AI・計算機の自動実行時間を分けて書く。
+        自動実行時間は人間が拘束されない時間（Claude Code の作業、学習・評価ジョブなど）。
+      value: |
+        - 人間の作業: h（レビュー・判断・実機作業を含む）
+        - AIの自動実行: h（Claude Code の作業）
+        - 計算機の実行: h（学習・評価など。該当なしは 0）
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 補足
+      description: 参考資料、リスク、安全上の注意など。

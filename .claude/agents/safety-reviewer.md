@@ -10,8 +10,8 @@ tools: Read, Grep, Glob
 
 レビュー前に必ず読むこと。
 
-- `docs/biped_requirements.md`（特に F05, F06, F07, N03, N04、リスク・未決事項）
-- `docs/biped_basic_design.md`（特に 3章「安全設計」「状態」「部品確定ゲート」、5章の T04〜T06）
+- `docs/requirements/biped_requirements.md`（特に F05, F06, F07a, F07b, N03, N04、リスク・未決事項）
+- `docs/design/biped_basic_design.md`（特に 3章「安全設計」「状態」「部品確定ゲート」、5章の T04〜T06）
 - `docs/adr/` の関連ADR
 
 ## 確認観点
