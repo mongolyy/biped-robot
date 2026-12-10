@@ -7,11 +7,12 @@ import numpy as np
 import pytest
 
 from biped.envs.biped_walk import BipedWalkEnv
-from biped.model import LEG_JOINT_NAMES
+from biped.model import LEG_JOINT_NAMES, UPSTREAM_SCENE
 from biped.t03 import (
     COMMAND_VX,
     EPISODE_SECONDS,
     count_steps,
+    criteria_met,
     evaluate_t03,
     heading_displacement,
     run_for_model,
@@ -35,6 +36,12 @@ from biped.torque import (
     main as torque_main,
 )
 from biped.train import TrainConfig, train
+
+# 流用元の MJCF（サブモジュール）が要るテスト。CI はサブモジュールを取得しない。
+needs_model = pytest.mark.skipif(
+    not UPSTREAM_SCENE.exists(),
+    reason="third_party/open_duck_mini が未取得。skip 中は環境を確認していない",
+)
 
 MIN_DISTANCE_STANDING = 0.2  # 直立（行動 0）で前進しない目安 [m]
 
@@ -103,6 +110,7 @@ def test_env_config_follows_t03_conditions():
         t03_env_config("other")
 
 
+@needs_model
 def test_env_info_has_torque_and_foot_force():
     env = BipedWalkEnv(t03_env_config("nominal"))
     env.reset(seed=0)
@@ -116,6 +124,7 @@ def test_env_info_has_torque_and_foot_force():
     env.close()
 
 
+@needs_model
 def test_evaluate_t03_with_zero_policy():
     result = evaluate_t03(zero_policy, "nominal", eval_seed=0, n_episodes=2)
     assert result["n_episodes"] == 2 and len(result["episodes"]) == 2
@@ -127,19 +136,21 @@ def test_evaluate_t03_with_zero_policy():
         assert len(e["torque_rms_nm"]) == len(e["torque_peak_nm"]) == 10
         assert "_torque_sq_sum" not in e
     assert set(result["torque"]) == set(LEG_JOINT_NAMES)
-    # 10 試行未満は基準の判定にならない。暫定値のため総合判定は常に保留。
-    assert result["criteria_met"] is False
+    # 10 試行以外は基準を判定しない。暫定値のため総合判定は常に保留。
+    assert result["criteria_met"] is None
     assert result["verdict"] == "pending"
     assert result["deviations"]
     json.dumps(result, allow_nan=False)
 
 
+@needs_model
 def test_evaluate_t03_is_reproducible_with_same_seed():
     a = evaluate_t03(zero_policy, "randomized", eval_seed=3, n_episodes=1)
     b = evaluate_t03(zero_policy, "randomized", eval_seed=3, n_episodes=1)
     assert a["episodes"] == b["episodes"]
 
 
+@needs_model
 def test_evaluate_t03_rejects_non_positive_episodes():
     with pytest.raises(ValueError):
         evaluate_t03(zero_policy, "nominal", eval_seed=0, n_episodes=0)
@@ -175,6 +186,7 @@ def biped_run(tmp_path_factory):
     return train(config, tmp_path_factory.mktemp("runs"))
 
 
+@needs_model
 def test_run_for_model_writes_both_conditions(biped_run):
     results = run_for_model(biped_run, n_episodes=1)
     assert set(results) == {"nominal", "randomized"}
@@ -186,10 +198,12 @@ def test_run_for_model_writes_both_conditions(biped_run):
         assert saved["train_seed"] == 5
         assert saved["eval_seed"] == 1005  # 学習 seed と重ならない
         assert saved["training_gate"]["reached"] is False
-        assert saved["redesign_needed"] is False
+        assert saved["criteria_met"] is None  # 1 試行では判定しない
+        assert saved["redesign_needed"] is None
         assert saved["git"]["commit"]
 
 
+@needs_model
 def test_run_for_model_rejects_overlapping_seed(biped_run):
     with pytest.raises(ValueError):
         run_for_model(biped_run, ("nominal",), n_episodes=1, eval_seed=5)
@@ -205,6 +219,7 @@ def test_run_for_model_rejects_other_env(tmp_path):
         run_for_model(run, n_episodes=1)
 
 
+@needs_model
 def test_t03_cli_zero_policy_and_torque_cli(tmp_path, capsys):
     out = tmp_path / "standing.json"
     assert (
@@ -274,3 +289,28 @@ def test_gate_rows_judge_worst_episode_rms_and_peak():
 def test_estimate_current_is_linear_in_torque():
     assert estimate_current_a(STALL_TORQUE_NM) == pytest.approx(2.5)
     assert estimate_current_a(-STALL_TORQUE_NM / 2) == pytest.approx(1.25)
+
+
+@needs_model
+def test_t03_cli_evaluates_checkpoint(biped_run):
+    checkpoint = min((biped_run / "checkpoints").glob("ppo_*_steps.zip"))
+    rel = str(checkpoint.relative_to(biped_run))
+    args = [str(biped_run), "--condition", "nominal", "--episodes", "1"]
+    assert t03_main([*args, "--model-file", rel]) == 0
+    saved = json.loads((biped_run / "t03_nominal.json").read_text(encoding="utf-8"))
+    assert saved["model_file"] == rel
+
+
+@pytest.mark.parametrize(
+    ("n_episodes", "successes", "expected"),
+    [(10, 8, True), (10, 10, True), (10, 7, False), (20, 8, None), (5, 5, None)],
+)
+def test_criteria_met_only_for_ten_episodes(n_episodes, successes, expected):
+    assert criteria_met(n_episodes, successes) is expected
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan")])
+def test_gate_rows_reject_non_finite(bad):
+    torque = {"left_knee": {"rms_worst_episode_nm": bad, "rms_nm": 0.1, "peak_nm": 0.1}}
+    with pytest.raises(ValueError):
+        gate_rows(torque)

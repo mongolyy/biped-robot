@@ -19,7 +19,8 @@
 使い方:
     uv run biped-t03 runs/<run_id>                       # nominal と randomized
     uv run biped-t03 runs/<run_id> --condition nominal
-    uv run biped-t03 --zero-policy --out runs/standing.json   # 直立（行動 0）の参考値
+    uv run biped-t03 runs/<run_id> --model-file checkpoints/ppo_10000000_steps.zip
+    uv run biped-t03 --zero-policy --condition nominal --out runs/standing.json  # 直立の参考値
 """
 
 from __future__ import annotations
@@ -68,6 +69,13 @@ def t03_env_config(condition: str) -> BipedEnvConfig:
         command_vx_range=(COMMAND_VX, COMMAND_VX),
         randomize=condition == "randomized",
     )
+
+
+def criteria_met(n_episodes: int, successes: int) -> bool | None:
+    """F04 の「10 試行中 8 回以上」。試行数が 10 以外のときは判定しない（None）。"""
+    if n_episodes != EPISODES:
+        return None
+    return bool(successes >= MIN_SUCCESSES)
 
 
 def count_steps(
@@ -231,8 +239,7 @@ def evaluate_t03(
             "min_swing_cycles": MIN_SWING_CYCLES,
         },
         "successes": successes,
-        # 試行数が 10 未満のときは基準の判定にならない。
-        "criteria_met": bool(n_episodes >= EPISODES and successes >= MIN_SUCCESSES),
+        "criteria_met": criteria_met(n_episodes, successes),
         "verdict": "pending",
         "verdict_note": PROVISIONAL_NOTE,
         "deviations": [INIT_DEVIATION],
@@ -307,7 +314,12 @@ def run_for_model(
             n_envs=n_envs,
             train_status=(metadata or {}).get("status"),
             training_gate=gate,
-            redesign_needed=bool(gate["reached"] and not result["criteria_met"]),
+            # 試行数が足りず基準を判定していない場合は、再設計の要否も判定しない。
+            redesign_needed=(
+                None
+                if result["criteria_met"] is None or gate["reached"] is None
+                else bool(gate["reached"] and not result["criteria_met"])
+            ),
             evaluated_at=now_iso(),
             git=git_state(),
             environment=environment_info(),
@@ -361,6 +373,11 @@ def main(argv: list[str] | None = None) -> int:
         help="evaluate the zero action (standing reference) instead of a model",
     )
     parser.add_argument("--out", type=Path, help="output path for --zero-policy")
+    parser.add_argument(
+        "--model-file",
+        default="model.zip",
+        help="policy file relative to run_dir (e.g. checkpoints/ppo_10000000_steps.zip)",
+    )
     args = parser.parse_args(argv)
     conditions = CONDITIONS if args.condition == "both" else (args.condition,)
 
@@ -374,7 +391,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.run_dir is None:
         parser.error("run_dir is required")
-    results = run_for_model(args.run_dir, conditions, args.episodes, args.eval_seed)
+    results = run_for_model(
+        args.run_dir, conditions, args.episodes, args.eval_seed, args.model_file
+    )
     for result in results.values():
         _print(result)
     return 0

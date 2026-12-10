@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -41,11 +42,14 @@ def gate_rows(torque: dict[str, dict]) -> list[dict]:
     for joint, stats in torque.items():
         rms = float(stats["rms_worst_episode_nm"])
         peak = float(stats["peak_nm"])
+        rms_all = float(stats["rms_nm"])
+        if not all(math.isfinite(v) for v in (rms, peak, rms_all)):
+            raise ValueError(f"non-finite torque statistics for {joint}")
         rows.append(
             {
                 "joint": joint,
                 "rms_nm": rms,
-                "rms_all_nm": float(stats["rms_nm"]),
+                "rms_all_nm": rms_all,
                 "peak_nm": peak,
                 "rms_ratio": rms / STALL_TORQUE_NM,
                 "peak_ratio": peak / STALL_TORQUE_NM,
