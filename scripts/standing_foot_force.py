@@ -23,7 +23,10 @@ def main() -> None:
         done = False
         while not done:
             _, _, terminated, truncated, info = env.step(np.zeros(10, dtype=np.float32))
-            forces.append(info["foot_force"])
+            force = np.asarray(info["foot_force"], dtype=float)
+            if not np.all(np.isfinite(force)):
+                raise ValueError(f"non-finite foot force (seed {seed}): {force}")
+            forces.append(force)
             done = terminated or truncated
         env.close()
     f = np.array(forces)
@@ -36,7 +39,7 @@ def main() -> None:
             "right": float((f[:, 1] <= CONTACT_THRESHOLD_N).mean()),
         },
     }
-    print(json.dumps(result, indent=1))
+    print(json.dumps(result, indent=1, allow_nan=False))
 
 
 if __name__ == "__main__":
