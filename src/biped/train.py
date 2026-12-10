@@ -11,6 +11,10 @@ Artifacts are written to runs/<run_id>/ (ignored by Git):
     model.zip      final model
     tensorboard/   TensorBoard logs
 
+After saving, model.zip is reloaded and its deterministic actions are compared
+with the in-memory model on the same observations (T02 criterion 2). The
+maximum absolute difference is stored in metadata.json as reload_check.
+
 Stable-Baselines3 PPO is the chosen learning platform (ADR-0003). The default
 environment is the Walker2d check (T02); the own-model environment is
 BipedWalk-v0 (--env BipedWalk-v0, biped.envs).
@@ -26,11 +30,12 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import numpy as np
 import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.env_util import make_vec_env
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv
 
 import biped.envs  # noqa: F401  (BipedWalk-v0 の登録)
 from biped.runmeta import environment_info, git_state, new_run_id, now_iso
@@ -151,6 +156,40 @@ def allocate_run_dir(runs_dir: Path, env_id: str, seed: int) -> tuple[str, Path]
     raise RuntimeError("failed to allocate a unique run directory")
 
 
+RELOAD_CHECK_STEPS = 256
+
+
+def _deterministic_actions(model: PPO, observations: np.ndarray) -> np.ndarray:
+    """Unclipped deterministic actions, so saturation cannot hide a difference."""
+    obs_tensor, _ = model.policy.obs_to_tensor(observations)
+    with torch.no_grad():
+        actions = model.policy.get_distribution(obs_tensor).get_actions(
+            deterministic=True
+        )
+    return actions.cpu().numpy()
+
+
+def reload_check(
+    model: PPO, env: VecEnv, model_path: Path, steps: int = RELOAD_CHECK_STEPS
+) -> dict:
+    """Compare the in-memory model with the reloaded model_path on the same observations."""
+    observations = []
+    obs = env.reset()
+    for _ in range(steps):
+        observations.append(obs)
+        action, _ = model.predict(obs, deterministic=True)
+        obs, _, _, _ = env.step(action)
+    batch = np.concatenate(observations)
+    loaded = PPO.load(model_path, device=model.device)
+    diff = np.abs(
+        _deterministic_actions(model, batch) - _deterministic_actions(loaded, batch)
+    )
+    return {
+        "n_observations": int(batch.shape[0]),
+        "max_abs_action_diff": float(diff.max()),
+    }
+
+
 def _mark_failed(run_dir: Path, metadata: dict) -> None:
     metadata["status"] = "failed"
     metadata["finished_at"] = now_iso()
@@ -223,6 +262,7 @@ def train(config: TrainConfig, runs_dir: Path = DEFAULT_RUNS_DIR) -> Path:
         elapsed = time.perf_counter() - start
         model.save(run_dir / MODEL_FILE)
         steps = int(model.num_timesteps)
+        metadata["reload_check"] = reload_check(model, env, run_dir / MODEL_FILE)
         metadata.update(
             status="finished",
             finished_at=now_iso(),
