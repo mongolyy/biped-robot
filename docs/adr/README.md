@@ -19,5 +19,6 @@
 | 0013 | Pi 上の実機ランタイムを Rust で実装する | Superseded by 0015（2026-12-07） |
 | 0014 | watchdog の遮断時間 W2 の決め方とサーボ電源の電圧入力 | Accepted（2026-12-06、ユーザー承認） |
 | 0015 | Pi 上の実機ランタイムを Python で実装する（ADR-0013 の置き換え） | Accepted（2026-12-07、ユーザー承認） |
+| 0016 | 自機モデルのサーボの力の上限を 7.4V 版ストールにする | Accepted（2026-12-12、ユーザー承認） |
 
 状態：Proposed → Accepted / Rejected → （置き換え時）Superseded by NNNN
