@@ -12,6 +12,8 @@ from biped.model import (
     FIXED_JOINT_NAMES,
     JOINT_LIMITS_PATH,
     LEG_JOINT_NAMES,
+    SERVO_FORCERANGE_NM,
+    SERVO_STALL_NM,
     UPSTREAM_SCENE,
     UPSTREAM_SERVO_ARMATURE,
     UPSTREAM_SERVO_DAMPING,
@@ -217,23 +219,44 @@ def test_yaml_range_overrides_upstream(tmp_path):
 
 @needs_upstream
 def test_servo_constants_stay_on_upstream_7_4v_identification(model):
-    """脚のサーボ定数は流用元の 7.4V 同定値のまま（ADR-0009）。
+    """脚のサーボ定数は流用元の 7.4V 同定値のまま（ADR-0009）。力の上限だけ例外。
 
-    ±5.2 N·m はカタログの 7.4V ストール（19.5 kg·cm）より大きい。
-    根拠は未確認なので、ストールへ置き換えていない。このテストは
-    同定値を保持していることの確認であり、実機トルクの合格ではない。
+    このテストは同定値を保持していることの確認であり、実機トルクの合格ではない。
     """
     for i, name in enumerate(LEG_JOINT_NAMES):
         assert model.actuator_gainprm[i][0] == pytest.approx(UPSTREAM_SERVO_KP)
-        assert model.actuator_forcerange[i] == pytest.approx(
-            UPSTREAM_SERVO_FORCERANGE_NM
-        )
-        assert model.actuator_forcelimited[i]
         jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
         dof = int(model.jnt_dofadr[jid])
         assert model.dof_damping[dof] == pytest.approx(UPSTREAM_SERVO_DAMPING)
         assert model.dof_frictionloss[dof] == pytest.approx(UPSTREAM_SERVO_FRICTIONLOSS)
         assert model.dof_armature[dof] == pytest.approx(UPSTREAM_SERVO_ARMATURE)
+
+
+@needs_upstream
+def test_servo_forcerange_is_7_4v_stall(model, upstream):
+    """脚の力の上限は 7.4V 版ストール 19.5 kg·cm（ADR-0016）。流用元は ±5.2 のまま。"""
+    assert SERVO_STALL_NM == pytest.approx(1.912, abs=5e-4)
+    for name in LEG_JOINT_NAMES:
+        aid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, name)
+        uid = mujoco.mj_name2id(upstream, mujoco.mjtObj.mjOBJ_ACTUATOR, name)
+        assert model.actuator_forcelimited[aid]
+        assert model.actuator_forcerange[aid] == pytest.approx(SERVO_FORCERANGE_NM)
+        assert upstream.actuator_forcerange[uid] == pytest.approx(
+            UPSTREAM_SERVO_FORCERANGE_NM
+        )
+
+
+@needs_upstream
+def test_actuator_force_saturates_at_stall(model):
+    """大きな位置誤差でも、アクチュエータの力はストールで頭打ちになる。"""
+    data = mujoco.MjData(model)
+    mujoco.mj_resetData(model, data)
+    data.ctrl[:] = model.actuator_ctrlrange[:, 1]
+    mujoco.mj_forward(model, data)
+    assert model.nu == len(LEG_JOINT_NAMES)
+    forces = np.abs(data.actuator_force)
+    assert forces.max() <= SERVO_STALL_NM + 1e-9
+    assert forces.max() == pytest.approx(SERVO_STALL_NM)
 
 
 @needs_upstream

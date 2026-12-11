@@ -10,10 +10,11 @@ NOTICE は無い）。読み込んだモデルに対し、次の変更だけを�
 - 脚 10 関節の可動域を `configs/joint_limits.yaml`（正本、値は暫定）で上書きする。
   位置指令の ctrlrange は流用元の inheritrange により可動域に従う。
 - 胴体 `base` に自由関節を付ける（流用元は固定）。
+- 脚 10 関節のアクチュエータの力の上限を、7.4V 版のカタログストール
+  ±1.912 N·m にする（ADR-0016。流用元の ±5.2 N·m は根拠未確認でストールの 2.7 倍）。
 
-サーボ定数（kp、力の上限、damping、frictionloss、armature）は上書きしない。
+その他のサーボ定数（kp、damping、frictionloss、armature）は上書きしない。
 ADR-0009 の STS3215 7.4V 版は、流用元が同定した版と同じだからである。
-力の上限 ±5.2 N·m の根拠は未確認で、カタログのストールとしては扱わない。
 
 使い方:
     git submodule update --init third_party/open_duck_mini
@@ -55,6 +56,11 @@ UPSTREAM_SERVO_FORCERANGE_NM = (-5.2, 5.2)
 UPSTREAM_SERVO_DAMPING = 1.0
 UPSTREAM_SERVO_FRICTIONLOSS = 0.01
 UPSTREAM_SERVO_ARMATURE = 0.01
+# 自機モデルの力の上限（ADR-0016）：7.4V 版のストール 19.5 kg·cm。
+# ゲートの閾値（ADR-0009）でも連続定格でもない。
+KGCM_TO_NM = 0.0980665
+SERVO_STALL_NM = 19.5 * KGCM_TO_NM
+SERVO_FORCERANGE_NM = (-SERVO_STALL_NM, SERVO_STALL_NM)
 
 
 def _require_finite(name: str, key: str, value: object) -> None:
@@ -106,6 +112,14 @@ def _apply_joint_limits(spec: mujoco.MjSpec, limits: dict[str, dict]) -> None:
         spec.joint(name).range[:] = [limits[name]["min"], limits[name]["max"]]
 
 
+def _apply_servo_forcerange(spec: mujoco.MjSpec) -> None:
+    """脚のアクチュエータの力の上限をストールにする（ADR-0016）。"""
+    for name in LEG_JOINT_NAMES:
+        actuator = spec.actuator(name)
+        actuator.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
+        actuator.forcerange[:] = SERVO_FORCERANGE_NM
+
+
 def build_spec(
     scene: Path = UPSTREAM_SCENE,
     limits_path: Path = JOINT_LIMITS_PATH,
@@ -116,6 +130,7 @@ def build_spec(
         spec.delete(spec.actuator(name))
         spec.delete(spec.joint(name))
     _apply_joint_limits(spec, load_joint_limits(limits_path))
+    _apply_servo_forcerange(spec)
     spec.body("base").add_freejoint()
     return spec
 
