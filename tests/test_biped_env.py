@@ -68,6 +68,36 @@ def test_standing_does_not_collect_most_of_the_reward():
     assert max(track) < 0.05
 
 
+def test_oscillating_velocity_does_not_collect_tracking_reward():
+    # 前後に揺れて瞬間的に指令速度を横切るだけでは追従報酬を得られないこと（再設計 2）。
+    env = _env(randomize=False, command_vx_range=(0.2, 0.2))
+    env.reset(seed=0)
+    track = []
+    for i in range(100):
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[0] = 0.2 if i % 2 == 0 else -0.2
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+        track.append(info["track"])
+    assert max(track) < 0.05
+
+
+def test_steady_velocity_at_command_collects_tracking_reward():
+    env = _env(randomize=False, command_vx_range=(0.2, 0.2))
+    env.reset(seed=0)
+    for _ in range(200):
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[0] = 0.2
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+    assert info["track"] > 0.95
+
+
+def test_standing_on_both_feet_gets_no_gait_reward():
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    gait = [env.step(np.zeros(10))[4]["gait"] for _ in range(100)]
+    assert max(gait) == 0.0
+
+
 def test_both_feet_touch_floor_when_standing():
     env = _env(randomize=False)
     env.reset(seed=0)
