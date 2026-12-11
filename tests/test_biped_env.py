@@ -91,6 +91,37 @@ def test_steady_velocity_at_command_collects_tracking_reward():
     assert info["track"] > 0.95
 
 
+def _set_yaw(env, yaw):
+    env.data.qpos[3:7] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+
+
+def test_walking_sideways_in_world_does_not_collect_tracking_reward():
+    # 胴体の向きには指令どおり進んでも、向きが 90° ずれていれば追従報酬は得られない。
+    env = _env(randomize=False, command_vx_range=(0.2, 0.2))
+    env.reset(seed=0)
+    _set_yaw(env, np.pi / 2)
+    for _ in range(200):
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[1] = 0.2  # 世界の +y、胴体の前方
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+    assert info["vx"] > 0.19
+    assert info["track"] < 0.05
+    assert info["heading"] < 0.01
+
+
+def test_heading_reward_is_highest_facing_plus_x():
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    values = []
+    for yaw in (0.0, 0.3, 1.0):
+        _set_yaw(env, yaw)
+        values.append(
+            env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)[1]["heading"]
+        )
+    assert values[0] == pytest.approx(1.0)
+    assert values[0] > values[1] > values[2]
+
+
 def test_standing_on_both_feet_gets_no_gait_reward():
     env = _env(randomize=False)
     env.reset(seed=0)
