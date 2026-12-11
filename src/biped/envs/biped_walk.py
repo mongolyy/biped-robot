@@ -228,6 +228,22 @@ class BipedWalkEnv(gym.Env):
                     contact[side] = True
         return contact
 
+    def _foot_forces(self) -> np.ndarray:
+        """左右の足と床の接触の法線力の合計（N）。"""
+        forces = np.zeros(2)
+        d = self.data
+        wrench = np.zeros(6)
+        for i in range(d.ncon):
+            c = d.contact[i]
+            if self._floor_geom not in (c.geom1, c.geom2):
+                continue
+            other = c.geom2 if c.geom1 == self._floor_geom else c.geom1
+            for side in (0, 1):
+                if other in self._foot_geoms[side]:
+                    mujoco.mj_contactForce(self.model, d, i, wrench)
+                    forces[side] += abs(wrench[0])
+        return forces
+
     def _foot_speed(self, side: int) -> float:
         vel = np.zeros(6)
         mujoco.mj_objectVelocity(
@@ -335,9 +351,14 @@ class BipedWalkEnv(gym.Env):
         )
         d.ctrl[:] = self._target
         torque_sum = np.zeros(10)
+        torque_sq_sum = np.zeros(10)
+        torque_abs_max = np.zeros(10)
         for _ in range(PHYSICS_SUBSTEPS):
             mujoco.mj_step(m, d)
-            torque_sum += d.actuator_force
+            force = d.actuator_force
+            torque_sum += force
+            torque_sq_sum += force * force
+            torque_abs_max = np.maximum(torque_abs_max, np.abs(force))
         torque = torque_sum / PHYSICS_SUBSTEPS
 
         self._steps += 1
@@ -358,6 +379,12 @@ class BipedWalkEnv(gym.Env):
             base_height=base_z,
             upright=upright,
             command_vx=self._cmd_vx,
+            # 関節トルク（N·m、LEG_JOINT_NAMES の順）。物理ステップごとのアクチュエータ
+            # 出力の、制御周期内の二乗平均と絶対値の最大。#41 のトルク推定が読む。
+            actuator_force_sq_mean=torque_sq_sum / PHYSICS_SUBSTEPS,
+            actuator_force_abs_max=torque_abs_max,
+            # 足裏の床からの法線力の合計（N、左・右）。T03 の歩数の数え方が読む。
+            foot_force=self._foot_forces(),
             **self._pose_info(),
         )
         return obs, reward, terminated, truncated, info

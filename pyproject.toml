@@ -15,6 +15,8 @@ dependencies = [
 biped-sim-check = "biped.sim_check:main"
 biped-train = "biped.train:main"
 biped-eval = "biped.evaluate:main"
+biped-t03 = "biped.t03:main"
+biped-torque = "biped.torque:main"
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
