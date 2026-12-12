@@ -310,8 +310,10 @@ class BipedWalkEnv(gym.Env):
         reward = (
             cfg.w_track * track
             + cfg.w_lateral * lateral
-            + cfg.w_heading * heading
-            + cfg.w_yaw_rate * straight
+            # 向きと直進の加点は前進の追従に掛ける。立ち止まるだけで得られる加点を
+            # 増やさないため（再設計 2c で立ち止まる方策になった。2d）。
+            + cfg.w_heading * heading * track
+            + cfg.w_yaw_rate * straight * track
             + cfg.w_upright * upright
             + cfg.w_alive
             + cfg.w_gait * gait

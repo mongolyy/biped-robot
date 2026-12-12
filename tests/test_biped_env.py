@@ -143,6 +143,25 @@ def test_yaw_oscillation_keeps_straight_reward():
     assert _straight_after(env, [0.3, -0.3] * 100) > 0.9
 
 
+def test_standing_still_gets_no_heading_or_straight_reward():
+    # 向きと直進の加点は前進の追従に掛けるので、立ち止まると得られない（再設計 2d）。
+    cfg = BipedEnvConfig(randomize=False, command_vx_range=(0.2, 0.2))
+    base = BipedWalkEnv(cfg)
+    no_bonus = BipedWalkEnv(
+        BipedEnvConfig(
+            randomize=False, command_vx_range=(0.2, 0.2), w_heading=0.0, w_yaw_rate=0.0
+        )
+    )
+    rewards = []
+    for env in (base, no_bonus):
+        env.reset(seed=0)
+        env.data.qvel[:6] = 0.0
+        rewards.append(
+            env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)[0]
+        )
+    assert rewards[0] == pytest.approx(rewards[1], abs=1e-3)
+
+
 def test_standing_on_both_feet_gets_no_gait_reward():
     env = _env(randomize=False)
     env.reset(seed=0)
