@@ -68,6 +68,107 @@ def test_standing_does_not_collect_most_of_the_reward():
     assert max(track) < 0.05
 
 
+def test_oscillating_velocity_does_not_collect_tracking_reward():
+    # 前後に揺れて瞬間的に指令速度を横切るだけでは追従報酬を得られないこと（再設計 2）。
+    env = _env(randomize=False, command_vx_range=(0.2, 0.2))
+    env.reset(seed=0)
+    track = []
+    for i in range(100):
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[0] = 0.2 if i % 2 == 0 else -0.2
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+        track.append(info["track"])
+    assert max(track) < 0.05
+
+
+def test_steady_velocity_at_command_collects_tracking_reward():
+    env = _env(randomize=False, command_vx_range=(0.2, 0.2))
+    env.reset(seed=0)
+    for _ in range(200):
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[0] = 0.2
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+    assert info["track"] > 0.95
+
+
+def _set_yaw(env, yaw):
+    env.data.qpos[3:7] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+
+
+def test_walking_sideways_in_world_does_not_collect_tracking_reward():
+    # 胴体の向きには指令どおり進んでも、向きが 90° ずれていれば追従報酬は得られない。
+    env = _env(randomize=False, command_vx_range=(0.2, 0.2))
+    env.reset(seed=0)
+    _set_yaw(env, np.pi / 2)
+    for _ in range(200):
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[1] = 0.2  # 世界の +y、胴体の前方
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+    assert info["vx"] > 0.19
+    assert info["track"] < 0.05
+    assert info["heading"] < 0.01
+
+
+def test_heading_reward_is_highest_facing_plus_x():
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    values = []
+    for yaw in (0.0, 0.3, 1.0):
+        _set_yaw(env, yaw)
+        values.append(
+            env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)[1]["heading"]
+        )
+    assert values[0] == pytest.approx(1.0)
+    assert values[0] > values[1] > values[2]
+
+
+def _straight_after(env, yaw_rates):
+    for w in yaw_rates:
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[5] = w
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+    return info["straight"]
+
+
+def test_steady_turning_loses_straight_reward():
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    assert _straight_after(env, [0.15] * 200) < 0.05
+
+
+def test_yaw_oscillation_keeps_straight_reward():
+    # 歩行中のヨーの揺れ（平均 0）は減点しない。
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    assert _straight_after(env, [0.3, -0.3] * 100) > 0.9
+
+
+def test_standing_still_gets_no_heading_or_straight_reward():
+    # 向きと直進の加点は前進の追従に掛けるので、立ち止まると得られない（再設計 2d）。
+    cfg = BipedEnvConfig(randomize=False, command_vx_range=(0.2, 0.2))
+    base = BipedWalkEnv(cfg)
+    no_bonus = BipedWalkEnv(
+        BipedEnvConfig(
+            randomize=False, command_vx_range=(0.2, 0.2), w_heading=0.0, w_yaw_rate=0.0
+        )
+    )
+    rewards = []
+    for env in (base, no_bonus):
+        env.reset(seed=0)
+        env.data.qvel[:6] = 0.0
+        rewards.append(
+            env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)[0]
+        )
+    assert rewards[0] == pytest.approx(rewards[1], abs=1e-3)
+
+
+def test_standing_on_both_feet_gets_no_gait_reward():
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    gait = [env.step(np.zeros(10))[4]["gait"] for _ in range(100)]
+    assert max(gait) == 0.0
+
+
 def test_both_feet_touch_floor_when_standing():
     env = _env(randomize=False)
     env.reset(seed=0)

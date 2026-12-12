@@ -51,11 +51,25 @@ class BipedEnvConfig:
     # 報酬の重み（暫定）
     w_track: float = 1.0
     w_lateral: float = 0.3
+    # 向き（ヨー）を初期の向き（世界の +x、T03 が前進距離を測る向き）に保つ加点。
+    # 再設計 2 の最初の学習で、胴体の向きの速度だけを追従して旋回し続けたため加えた。
+    w_heading: float = 0.3
+    # 向きの加点の許容（rad²）。再設計 2c で 0.1 から広げた。0.1 では 30° ずれるとほぼ 0
+    # になり、向きを戻す動機にならなかったため。
+    heading_width: float = 0.5
+    # 平滑したヨー角速度（曲がり続けること）への加点。瞬間のヨー角速度は歩行中に
+    # 揺れるので、追従と同じ時定数で平滑して測る（再設計 2c）。
+    w_yaw_rate: float = 0.3
     w_upright: float = 0.3
     w_alive: float = 0.2
     w_gait: float = 0.3
-    w_energy: float = 0.002
-    w_action_rate: float = 0.02
+    # 再設計 2（#40）：減点が加点の数 % しか効かず、関節を激しく動かす方策になったため
+    # 0.002・0.02 から上げた。
+    w_energy: float = 0.01
+    w_action_rate: float = 0.1
+    # 追従報酬に使う前進速度の一次遅れの時定数（秒）。前後の揺れで瞬間的に指令を
+    # 横切るだけでは報酬を得られないようにする。
+    track_filter_sec: float = 0.8
     w_slip: float = 0.2
     # 乱数化（暫定）
     randomize: bool = True
@@ -78,6 +92,8 @@ class BipedEnvConfig:
             "init_base_height",
             "default_max_rate",
             "min_base_height",
+            "track_filter_sec",
+            "heading_width",
         ):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
@@ -145,6 +161,8 @@ class BipedWalkEnv(gym.Env):
     def _reset_state(self) -> None:
         self._steps = 0
         self._cmd_vx = 0.0
+        self._vx_filtered = 0.0
+        self._yaw_rate_filtered = 0.0
         self._phase = 0.0
         self._target = np.zeros(10)
         self._last_action = np.zeros(10)
@@ -271,19 +289,31 @@ class BipedWalkEnv(gym.Env):
         vx = math.cos(yaw) * vx_w + math.sin(yaw) * vy_w
         vy = -math.sin(yaw) * vx_w + math.cos(yaw) * vy_w
         yaw_rate = d.qvel[5]
-        # 許容幅を絞り、立ち止まるだけでは追従報酬をほぼ得られないようにする。
-        track = math.exp(-((vx - self._cmd_vx) ** 2) / 0.005)
+        # 世界の +x 方向（T03 が前進距離を測る向き）の速度を一次遅れで平滑して追従を
+        # 測る。胴体の向きの速度で測ると、旋回し続けても報酬を得られるため。許容幅を
+        # 絞り、立ち止まる・前後に揺れるだけでは追従報酬をほぼ得られないようにする。
+        alpha = min(1.0, self.control_dt / cfg.track_filter_sec)
+        self._vx_filtered += alpha * (vx_w - self._vx_filtered)
+        self._yaw_rate_filtered += alpha * (yaw_rate - self._yaw_rate_filtered)
+        track = math.exp(-((self._vx_filtered - self._cmd_vx) ** 2) / 0.005)
         lateral = math.exp(-(vy**2 + yaw_rate**2) / 0.05)
-        # 位相の前半は左が接地、後半は右が接地する（時計駆動の歩容）。
+        heading = math.exp(-(yaw**2) / cfg.heading_width)
+        straight = math.exp(-(self._yaw_rate_filtered**2) / 0.005)
+        # 位相の前半は左だけが接地、後半は右だけが接地する（時計駆動の歩容）。
+        # 両足の接地では得られない（片足ずつ合っていれば半分、とすると両足で立つだけで
+        # 半分を得られるため）。
         want_left = self._phase < 0.5
-        gait = float(contact[0] == want_left) + float(contact[1] == (not want_left))
-        gait *= 0.5
+        gait = float(contact[0] == want_left and contact[1] == (not want_left))
         energy = float(np.sum(np.abs(torque * d.qvel[self._vadr])))
         rate = float(np.sum((action - self._last_action) ** 2))
         slip = sum(self._foot_speed(s) for s in (0, 1) if contact[s])
         reward = (
             cfg.w_track * track
             + cfg.w_lateral * lateral
+            # 向きと直進の加点は前進の追従に掛ける。立ち止まるだけで得られる加点を
+            # 増やさないため（再設計 2c で立ち止まる方策になった。2d）。
+            + cfg.w_heading * heading * track
+            + cfg.w_yaw_rate * straight * track
             + cfg.w_upright * upright
             + cfg.w_alive
             + cfg.w_gait * gait
@@ -293,9 +323,14 @@ class BipedWalkEnv(gym.Env):
         )
         info = {
             "vx": vx,
+            "vx_filtered": self._vx_filtered,
             "vy": vy,
             "yaw_rate": yaw_rate,
             "track": track,
+            "gait": gait,
+            "heading": heading,
+            "straight": straight,
+            "yaw_rate_filtered": self._yaw_rate_filtered,
             # evaluate.py が制御コストとして読む。関節の機械的パワーの絶対値の和（W）で、
             # 実機の電力ではない。
             "reward_ctrl": -energy,
