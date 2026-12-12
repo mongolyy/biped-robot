@@ -122,6 +122,27 @@ def test_heading_reward_is_highest_facing_plus_x():
     assert values[0] > values[1] > values[2]
 
 
+def _straight_after(env, yaw_rates):
+    for w in yaw_rates:
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[5] = w
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+    return info["straight"]
+
+
+def test_steady_turning_loses_straight_reward():
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    assert _straight_after(env, [0.15] * 200) < 0.05
+
+
+def test_yaw_oscillation_keeps_straight_reward():
+    # 歩行中のヨーの揺れ（平均 0）は減点しない。
+    env = _env(randomize=False)
+    env.reset(seed=0)
+    assert _straight_after(env, [0.3, -0.3] * 100) > 0.9
+
+
 def test_standing_on_both_feet_gets_no_gait_reward():
     env = _env(randomize=False)
     env.reset(seed=0)

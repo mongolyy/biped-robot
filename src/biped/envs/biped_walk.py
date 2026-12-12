@@ -54,6 +54,12 @@ class BipedEnvConfig:
     # 向き（ヨー）を初期の向き（世界の +x、T03 が前進距離を測る向き）に保つ加点。
     # 再設計 2 の最初の学習で、胴体の向きの速度だけを追従して旋回し続けたため加えた。
     w_heading: float = 0.3
+    # 向きの加点の許容（rad²）。再設計 2c で 0.1 から広げた。0.1 では 30° ずれるとほぼ 0
+    # になり、向きを戻す動機にならなかったため。
+    heading_width: float = 0.5
+    # 平滑したヨー角速度（曲がり続けること）への加点。瞬間のヨー角速度は歩行中に
+    # 揺れるので、追従と同じ時定数で平滑して測る（再設計 2c）。
+    w_yaw_rate: float = 0.3
     w_upright: float = 0.3
     w_alive: float = 0.2
     w_gait: float = 0.3
@@ -87,6 +93,7 @@ class BipedEnvConfig:
             "default_max_rate",
             "min_base_height",
             "track_filter_sec",
+            "heading_width",
         ):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
@@ -155,6 +162,7 @@ class BipedWalkEnv(gym.Env):
         self._steps = 0
         self._cmd_vx = 0.0
         self._vx_filtered = 0.0
+        self._yaw_rate_filtered = 0.0
         self._phase = 0.0
         self._target = np.zeros(10)
         self._last_action = np.zeros(10)
@@ -286,9 +294,11 @@ class BipedWalkEnv(gym.Env):
         # 絞り、立ち止まる・前後に揺れるだけでは追従報酬をほぼ得られないようにする。
         alpha = min(1.0, self.control_dt / cfg.track_filter_sec)
         self._vx_filtered += alpha * (vx_w - self._vx_filtered)
+        self._yaw_rate_filtered += alpha * (yaw_rate - self._yaw_rate_filtered)
         track = math.exp(-((self._vx_filtered - self._cmd_vx) ** 2) / 0.005)
         lateral = math.exp(-(vy**2 + yaw_rate**2) / 0.05)
-        heading = math.exp(-(yaw**2) / 0.1)
+        heading = math.exp(-(yaw**2) / cfg.heading_width)
+        straight = math.exp(-(self._yaw_rate_filtered**2) / 0.005)
         # 位相の前半は左だけが接地、後半は右だけが接地する（時計駆動の歩容）。
         # 両足の接地では得られない（片足ずつ合っていれば半分、とすると両足で立つだけで
         # 半分を得られるため）。
@@ -301,6 +311,7 @@ class BipedWalkEnv(gym.Env):
             cfg.w_track * track
             + cfg.w_lateral * lateral
             + cfg.w_heading * heading
+            + cfg.w_yaw_rate * straight
             + cfg.w_upright * upright
             + cfg.w_alive
             + cfg.w_gait * gait
@@ -316,6 +327,8 @@ class BipedWalkEnv(gym.Env):
             "track": track,
             "gait": gait,
             "heading": heading,
+            "straight": straight,
+            "yaw_rate_filtered": self._yaw_rate_filtered,
             # evaluate.py が制御コストとして読む。関節の機械的パワーの絶対値の和（W）で、
             # 実機の電力ではない。
             "reward_ctrl": -energy,
