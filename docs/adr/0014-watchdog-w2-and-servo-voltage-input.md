@@ -3,7 +3,7 @@
 - 状態：Accepted
 - 日付：2026-12-06
 - 決定者：ユーザー（2026-12-06）
-- 関連：F06、N04、詳細設計 docs/design/safety_comms_design.md（W2・W4・W9）、試験仕様 docs/test/test_spec.md（T05 5-6・W2 の決定測定、T09 9-1）、ADR-0008、ADR-0013、PR #54・#55
+- 関連：F06、N04、詳細設計 docs/design/safety_comms_design.md（W2・W4・W9）、試験仕様 docs/test/test_spec.md（T05 5-6・W2 の決定測定、T09 9-1）、ADR-0008、ADR-0015、PR #54・#55
 
 ## 状況
 - 【事実】W2（定期信号の最後の変化からコンタクタの主接点が開くまでの上限）は、T05 の 5-6 の測定から決め、同じ記録で 5-6 の合否も判定する構造だった。結果を見てから基準を決めることになる。
