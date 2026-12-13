@@ -72,8 +72,12 @@ def evaluate(
     n_episodes: int = DEFAULT_EPISODES,
     eval_seed: int | None = None,
     model_file: str = MODEL_FILE,
+    render: bool = False,
 ) -> dict:
-    """Load the model from run_dir, run n_episodes, save and return metrics."""
+    """Load the model from run_dir, run n_episodes, save and return metrics.
+
+    render=True shows the episodes in a viewer window; the metrics are unchanged.
+    """
     if n_episodes <= 0:
         raise ValueError("n_episodes must be positive")
     run_dir = Path(run_dir)
@@ -102,7 +106,7 @@ def evaluate(
             train_status = payload.get("status")
 
     model = PPO.load(run_dir / model_file, device="cpu")
-    env = gym.make(config["env_id"])
+    env = gym.make(config["env_id"], render_mode="human" if render else None)
     dt = float(env.unwrapped.dt)
     episodes = []
     try:
@@ -186,9 +190,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=f"first evaluation seed (default: train seed + {EVAL_SEED_OFFSET})",
     )
+    parser.add_argument(
+        "--render", action="store_true", help="show the episodes in a viewer window"
+    )
     args = parser.parse_args(argv)
 
-    result = evaluate(args.run_dir, args.episodes, args.eval_seed)
+    result = evaluate(args.run_dir, args.episodes, args.eval_seed, render=args.render)
     s = result["summary"]
     train_last = result["train_seed"] + result["n_envs"] - 1
     print(f"run          : {result['run_id']}")
