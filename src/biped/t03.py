@@ -30,11 +30,17 @@ import json
 import math
 import sys
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 
-from biped.envs.biped_walk import BipedEnvConfig, BipedWalkEnv
+from biped.envs.biped_walk import (
+    ENV_PRESETS,
+    BipedEnvConfig,
+    BipedWalkEnv,
+    preset_config,
+)
 from biped.evaluate import default_eval_seed, seeds_overlap
 from biped.model import LEG_JOINT_NAMES
 from biped.runmeta import environment_info, git_state, now_iso
@@ -53,18 +59,25 @@ PROVISIONAL_NOTE = (
     "指令速度・接地力の閾値は【暫定】、合否に使うランダム化条件は【提案】。"
     "試験仕様 1.2 により、書き戻し・承認まで総合判定は保留とする"
 )
+DEFAULT_ENV_ID = "BipedWalk-v0"
 INIT_DEVIATION = (
     "流用元 MJCF に keyframe が無いため、環境の reset の初期姿勢"
     "（全関節 0 rad＋微小乱数、胴体高さ 0.195 m）を使った"
+)
+INIT_DEVIATION_REFERENCE = (
+    "流用元 MJCF に keyframe が無いため、環境の reset の初期姿勢"
+    "（参照歩容の初期位相の姿勢＋微小乱数、脚を曲げた分だけ胴体を下げる）を使った"
 )
 
 Policy = Callable[[np.ndarray], np.ndarray]
 
 
-def t03_env_config(condition: str) -> BipedEnvConfig:
+def t03_env_config(condition: str, env_id: str = DEFAULT_ENV_ID) -> BipedEnvConfig:
+    """T03 の条件の環境設定。env_id の登録設定（参照モーション等）に重ねる。"""
     if condition not in CONDITIONS:
         raise ValueError(f"condition must be one of {CONDITIONS}")
-    return BipedEnvConfig(
+    return preset_config(
+        env_id,
         episode_seconds=EPISODE_SECONDS,
         command_vx_range=(COMMAND_VX, COMMAND_VX),
         randomize=condition == "randomized",
@@ -214,10 +227,11 @@ def evaluate_t03(
     condition: str,
     eval_seed: int,
     n_episodes: int = EPISODES,
+    env_id: str = DEFAULT_ENV_ID,
 ) -> dict:
     if n_episodes <= 0:
         raise ValueError("n_episodes must be positive")
-    config = t03_env_config(condition)
+    config = t03_env_config(condition, env_id)
     env = BipedWalkEnv(config)
     try:
         episodes = [run_episode(env, policy, eval_seed + i) for i in range(n_episodes)]
@@ -231,6 +245,7 @@ def evaluate_t03(
     successes = sum(e["success"] for e in episodes)
     return {
         "condition": condition,
+        "env_id": env_id,
         "eval_seed": eval_seed,
         "n_episodes": n_episodes,
         "env_config": {
@@ -243,6 +258,10 @@ def evaluate_t03(
             "friction_scale": config.friction_scale,
             "kp_scale": config.kp_scale,
             "max_delay_steps": config.max_delay_steps,
+            "gait_period_sec": config.gait_period_sec,
+            "reference": None if config.reference is None else asdict(config.reference),
+            "w_imitate": config.w_imitate,
+            "residual_scale": config.residual_scale,
         },
         "criteria": {
             "min_successes": MIN_SUCCESSES,
@@ -255,7 +274,9 @@ def evaluate_t03(
         "criteria_met": criteria_met(n_episodes, successes),
         "verdict": "pending",
         "verdict_note": PROVISIONAL_NOTE,
-        "deviations": [INIT_DEVIATION],
+        "deviations": [
+            INIT_DEVIATION if config.reference is None else INIT_DEVIATION_REFERENCE
+        ],
         "summary": {
             "fall_rate": float(np.mean([e["fell"] for e in episodes])),
             "distance_m_mean": float(np.mean([e["distance_m"] for e in episodes])),
@@ -302,8 +323,9 @@ def run_for_model(
 
     run_dir = Path(run_dir)
     config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
-    if config.get("env_id") != "BipedWalk-v0":
-        raise ValueError("T03 evaluates BipedWalk-v0 runs only")
+    env_id = config.get("env_id")
+    if env_id not in ENV_PRESETS:
+        raise ValueError(f"T03 evaluates biped runs only ({', '.join(ENV_PRESETS)})")
     train_seed = int(config["seed"])
     n_envs = int(config.get("n_envs", 1))
     if eval_seed is None:
@@ -319,7 +341,7 @@ def run_for_model(
     metadata = _load_json(run_dir / "metadata.json")
     results = {}
     for condition in conditions:
-        result = evaluate_t03(policy, condition, eval_seed, n_episodes)
+        result = evaluate_t03(policy, condition, eval_seed, n_episodes, env_id)
         gate = training_gate(metadata)
         result.update(
             run_id=run_dir.name,
@@ -346,13 +368,23 @@ def run_for_model(
 
 
 def run_zero_policy(
-    out: Path, condition: str = "nominal", n_episodes: int = EPISODES, seed: int = 0
+    out: Path,
+    condition: str = "nominal",
+    n_episodes: int = EPISODES,
+    seed: int = 0,
+    env_id: str = DEFAULT_ENV_ID,
 ) -> dict:
-    """行動 0（直立を保つ指令）の参考値。T03 の合否には使わない。"""
-    result = evaluate_t03(zero_policy, condition, seed, n_episodes)
+    """行動 0 の参考値。T03 の合否には使わない。
+
+    BipedWalk-v0・BipedImitate-v0 では直立（全関節 0 rad）を保つ指令、
+    BipedImitateResidual-v0 では参照歩容の開ループ再生になる。
+    """
+    result = evaluate_t03(zero_policy, condition, seed, n_episodes, env_id)
+    residual = ENV_PRESETS[env_id].get("residual_scale") is not None
+    what = "参照歩容の開ループ再生" if residual else "直立を保つ指令"
     result.update(
         policy="zero",
-        note="直立を保つ指令（行動 0）での参考値。歩行ではなく、T03 の合否に使わない",
+        note=f"行動 0（{what}）での参考値。学習した方策ではなく、T03 の合否に使わない",
         evaluated_at=now_iso(),
         git=git_state(),
         environment=environment_info(),
@@ -363,6 +395,7 @@ def run_zero_policy(
 
 def _print(result: dict) -> None:
     s = result["summary"]
+    print(f"env          : {result['env_id']}")
     print(f"condition    : {result['condition']}")
     print(f"successes    : {result['successes']}/{result['n_episodes']}")
     print(f"criteria met : {result['criteria_met']} (verdict: {result['verdict']})")
@@ -390,6 +423,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--out", type=Path, help="output path for --zero-policy")
     parser.add_argument(
+        "--env",
+        choices=tuple(ENV_PRESETS),
+        default=DEFAULT_ENV_ID,
+        help="env for --zero-policy (a run uses the env_id in its config.json)",
+    )
+    parser.add_argument(
         "--model-file",
         default="model.zip",
         help="policy file relative to run_dir (e.g. checkpoints/ppo_10000000_steps.zip)",
@@ -403,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(conditions) != 1:
             parser.error("--zero-policy needs a single --condition")
         seed = 0 if args.eval_seed is None else args.eval_seed
-        _print(run_zero_policy(args.out, conditions[0], args.episodes, seed))
+        _print(run_zero_policy(args.out, conditions[0], args.episodes, seed, args.env))
         return 0
     if args.run_dir is None:
         parser.error("run_dir is required")
