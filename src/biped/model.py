@@ -12,8 +12,10 @@ NOTICE は無い）。読み込んだモデルに対し、次の変更だけを�
 - 胴体 `base` に自由関節を付ける（流用元は固定）。
 - 脚 10 関節のアクチュエータの力の上限を、7.4V 版のカタログストール
   ±1.912 N·m にする（ADR-0016。流用元の ±5.2 N·m は根拠未確認でストールの 2.7 倍）。
+- 脚 10 関節の damping を BAM m6 の同定値 0.619 にする（ADR-0018。流用元は 1.0。
+  T08 で実サーボを測るまで暫定）。
 
-その他のサーボ定数（kp、damping、frictionloss、armature）は上書きしない。
+その他のサーボ定数（kp、frictionloss、armature）は上書きしない。
 ADR-0009 の STS3215 7.4V 版は、流用元が同定した版と同じだからである。
 
 使い方:
@@ -27,6 +29,7 @@ import math
 from pathlib import Path
 
 import mujoco
+import numpy as np
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +64,12 @@ UPSTREAM_SERVO_ARMATURE = 0.01
 KGCM_TO_NM = 0.0980665
 SERVO_STALL_NM = 19.5 * KGCM_TO_NM
 SERVO_FORCERANGE_NM = (-SERVO_STALL_NM, SERVO_STALL_NM)
+# BAM m6（feetech_sts3215_7_4V）の逆起電力の係数 kt²/R [N·m·s/rad]
+# = 1.2753202369175398² / 2.753421214375944 ≒ 0.591（ADR-0018）。
+K_EMF_BAM_M6 = 1.2753202369175398**2 / 2.753421214375944
+# 自機モデルの damping（ADR-0018）：BAM m6 の to_mujoco の値
+# friction_viscous + kt²/R ≒ 0.619（docs/research/2026-12-actuator-forcerange.md）。
+SERVO_DAMPING = 0.619
 
 
 def _require_finite(name: str, key: str, value: object) -> None:
@@ -120,6 +129,23 @@ def _apply_servo_forcerange(spec: mujoco.MjSpec) -> None:
         actuator.forcerange[:] = SERVO_FORCERANGE_NM
 
 
+def _apply_servo_damping(spec: mujoco.MjSpec) -> None:
+    """脚の関節の damping を BAM m6 の値にする（ADR-0018）。"""
+    for name in LEG_JOINT_NAMES:
+        # damping は [線形, 多項式の項…] の配列。線形の係数だけを書き換える。
+        spec.joint(name).damping[0] = SERVO_DAMPING
+
+
+def motor_torque(actuator_force: np.ndarray, qvel: np.ndarray) -> np.ndarray:
+    """電流相当のトルク ``actuator_force − K_EMF·ω`` [N·m]（ADR-0018）。
+
+    BAM の ``to_mujoco`` は position アクチュエータの出力を「電圧 × kt/R」とし、
+    逆起電力 kt²/R を damping に含める。モータの電流（発熱）に相当するのは出力から
+    逆起電力の分を引いたもの、と解釈する【推定。T08 で確認】。
+    """
+    return actuator_force - K_EMF_BAM_M6 * qvel
+
+
 def build_spec(
     scene: Path = UPSTREAM_SCENE,
     limits_path: Path = JOINT_LIMITS_PATH,
@@ -131,6 +157,7 @@ def build_spec(
         spec.delete(spec.joint(name))
     _apply_joint_limits(spec, load_joint_limits(limits_path))
     _apply_servo_forcerange(spec)
+    _apply_servo_damping(spec)
     spec.body("base").add_freejoint()
     return spec
 

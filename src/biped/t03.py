@@ -130,6 +130,7 @@ def run_episode(env: BipedWalkEnv, policy: Policy, seed: int) -> dict:
     start_xy = env.data.qpos[:2].copy()
     yaw = _base_yaw(env)
     forces, sq_means, abs_maxes = [], [], []
+    motor_sq_means, motor_abs_maxes = [], []
     terminated = truncated = False
     info: dict = {}
     steps = 0
@@ -139,6 +140,8 @@ def run_episode(env: BipedWalkEnv, policy: Policy, seed: int) -> dict:
         forces.append(info["foot_force"])
         sq_means.append(info["actuator_force_sq_mean"])
         abs_maxes.append(info["actuator_force_abs_max"])
+        motor_sq_means.append(info["motor_torque_sq_mean"])
+        motor_abs_maxes.append(info["motor_torque_abs_max"])
         steps += 1
     duration = steps * env.dt
     forward, lateral = heading_displacement(start_xy, env.data.qpos[:2], yaw)
@@ -151,6 +154,7 @@ def run_episode(env: BipedWalkEnv, policy: Policy, seed: int) -> dict:
     fell = bool(terminated)
     completed = bool(truncated) and duration >= EPISODE_SECONDS - 1e-9
     sq = np.asarray(sq_means)
+    motor_sq = np.asarray(motor_sq_means)
     return {
         "seed": seed,
         "steps": steps,
@@ -162,20 +166,27 @@ def run_episode(env: BipedWalkEnv, policy: Policy, seed: int) -> dict:
         "end_reason": reason,
         "fell": fell,
         "success": bool(completed and not fell and forward >= MIN_DISTANCE_M),
-        # 関節ごとの、物理ステップ単位の RMS とピーク（N·m）。
+        # 関節ごとの、物理ステップ単位の RMS とピーク（N·m）。torque は
+        # actuator_force（出力の飽和の指標）、motor_torque は電流相当（ADR-0018）。
         "torque_rms_nm": np.sqrt(sq.mean(axis=0)).tolist(),
         "torque_peak_nm": np.max(np.asarray(abs_maxes), axis=0).tolist(),
         "_torque_sq_sum": sq.sum(axis=0),
+        "motor_torque_rms_nm": np.sqrt(motor_sq.mean(axis=0)).tolist(),
+        "motor_torque_peak_nm": np.max(np.asarray(motor_abs_maxes), axis=0).tolist(),
+        "_motor_torque_sq_sum": motor_sq.sum(axis=0),
     }
 
 
-def torque_summary(episodes: list[dict]) -> dict:
-    """全試行を通した関節ごとの RMS・ピークと、試行ごとの RMS の最大。"""
-    total_sq = sum(e["_torque_sq_sum"] for e in episodes)
+def torque_summary(episodes: list[dict], prefix: str = "torque") -> dict:
+    """全試行を通した関節ごとの RMS・ピークと、試行ごとの RMS の最大。
+
+    prefix は ``torque``（actuator_force）か ``motor_torque``（電流相当）。
+    """
+    total_sq = sum(e[f"_{prefix}_sq_sum"] for e in episodes)
     total_steps = sum(e["steps"] for e in episodes)
     rms_all = np.sqrt(total_sq / total_steps)
-    rms_worst = np.max([e["torque_rms_nm"] for e in episodes], axis=0)
-    peak = np.max([e["torque_peak_nm"] for e in episodes], axis=0)
+    rms_worst = np.max([e[f"{prefix}_rms_nm"] for e in episodes], axis=0)
+    peak = np.max([e[f"{prefix}_peak_nm"] for e in episodes], axis=0)
     return {
         name: {
             "rms_nm": float(rms_all[i]),
@@ -213,8 +224,10 @@ def evaluate_t03(
     finally:
         env.close()
     torques = torque_summary(episodes)
+    motor_torques = torque_summary(episodes, "motor_torque")
     for e in episodes:
         del e["_torque_sq_sum"]
+        del e["_motor_torque_sq_sum"]
     successes = sum(e["success"] for e in episodes)
     return {
         "condition": condition,
@@ -250,7 +263,10 @@ def evaluate_t03(
             "walk_steps_mean": float(np.mean([e["walk_steps"] for e in episodes])),
             "lateral_m_mean": float(np.mean([e["lateral_m"] for e in episodes])),
         },
+        # torque は actuator_force（出力の飽和の指標）、motor_torque は電流相当で
+        # 部品確定ゲートの判定に使う（ADR-0018、biped-torque）。
         "torque": torques,
+        "motor_torque": motor_torques,
         "episodes": episodes,
     }
 
