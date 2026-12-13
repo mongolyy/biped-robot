@@ -145,3 +145,25 @@ def test_playback_runs_and_reports():
     # 足踏みしない立ち姿勢は 0.5 秒では倒れない。
     assert not free.fell and free.walked_sec == pytest.approx(0.5)
     assert free.worst_peak_ratio < 1.0
+
+
+@needs_model
+def test_damping_override_and_motor_torque():
+    from biped.gait_playback import K_EMF_BAM_M6, build_model, run
+
+    assert K_EMF_BAM_M6 == pytest.approx(0.5907, abs=1e-3)
+    model = build_model(True, damping=0.5)
+    dofs = [model.joint(n).dofadr[0] for n in LEG_JOINT_NAMES]
+    assert np.allclose(model.dof_damping[dofs], 0.5)
+    with pytest.raises(ValueError):
+        build_model(True, damping=-1.0)
+    p = GaitParams(period_sec=1.0, step_height_m=0.01)
+    kw = {"settle_sec": 0.2, "ramp_sec": 0.2, "walk_sec": 1.0}
+    r = run(p, 0.1, fixed_base=True, damping=0.619, **kw)
+    assert r.damping == pytest.approx(0.619)
+    # 関節が動くと、電流相当は出力より小さい（逆起電力の分）。
+    assert r.motor_worst_rms_ratio < r.worst_rms_ratio
+    # k_emf = 0 なら両者は一致する。
+    r0 = run(p, 0.1, fixed_base=True, k_emf=0.0, **kw)
+    assert r0.motor_worst_rms_ratio == pytest.approx(r0.worst_rms_ratio)
+    assert r0.motor_worst_peak_ratio == pytest.approx(r0.worst_peak_ratio)
