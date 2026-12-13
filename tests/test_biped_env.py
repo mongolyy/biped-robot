@@ -162,6 +162,19 @@ def test_standing_still_gets_no_heading_or_straight_reward():
     assert rewards[0] == pytest.approx(rewards[1], abs=1e-3)
 
 
+def test_diagonal_world_velocity_loses_tracking_reward():
+    # 向きは +x のまま、+x に指令どおり進みつつ y 方向にも進むと追従報酬を失う（2e）。
+    env = _env(randomize=False, command_vx_range=(0.2, 0.2))
+    env.reset(seed=0)
+    for _ in range(200):
+        env.data.qvel[:6] = 0.0
+        env.data.qvel[0] = 0.2
+        env.data.qvel[1] = -0.15
+        _, info = env._reward(np.zeros(10), np.zeros(10), np.ones(2, bool), 1.0)
+    assert info["vx_filtered"] > 0.19
+    assert info["track"] < 0.05
+
+
 def test_standing_on_both_feet_gets_no_gait_reward():
     env = _env(randomize=False)
     env.reset(seed=0)

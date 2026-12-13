@@ -162,6 +162,7 @@ class BipedWalkEnv(gym.Env):
         self._steps = 0
         self._cmd_vx = 0.0
         self._vx_filtered = 0.0
+        self._vy_filtered = 0.0
         self._yaw_rate_filtered = 0.0
         self._phase = 0.0
         self._target = np.zeros(10)
@@ -294,8 +295,12 @@ class BipedWalkEnv(gym.Env):
         # 絞り、立ち止まる・前後に揺れるだけでは追従報酬をほぼ得られないようにする。
         alpha = min(1.0, self.control_dt / cfg.track_filter_sec)
         self._vx_filtered += alpha * (vx_w - self._vx_filtered)
+        self._vy_filtered += alpha * (vy_w - self._vy_filtered)
         self._yaw_rate_filtered += alpha * (yaw_rate - self._yaw_rate_filtered)
-        track = math.exp(-((self._vx_filtered - self._cmd_vx) ** 2) / 0.005)
+        # 世界の y 方向の速度（指令は 0）も誤差に入れ、斜めに進むと得られないようにする
+        # （再設計 2d で右斜め前へ進む方策になった。2e）。
+        track_err = (self._vx_filtered - self._cmd_vx) ** 2 + self._vy_filtered**2
+        track = math.exp(-track_err / 0.005)
         lateral = math.exp(-(vy**2 + yaw_rate**2) / 0.05)
         heading = math.exp(-(yaw**2) / cfg.heading_width)
         straight = math.exp(-(self._yaw_rate_filtered**2) / 0.005)
@@ -324,6 +329,7 @@ class BipedWalkEnv(gym.Env):
         info = {
             "vx": vx,
             "vx_filtered": self._vx_filtered,
+            "vy_filtered": self._vy_filtered,
             "vy": vy,
             "yaw_rate": yaw_rate,
             "track": track,
