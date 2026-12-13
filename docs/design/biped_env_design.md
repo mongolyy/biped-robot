@@ -17,7 +17,7 @@ Issue #40、基本設計 §2、ADR-0003。実装は `src/biped/envs/biped_walk.p
 | 終了 | terminated：胴体高さ < 0.10 m、または傾き cos < 0.5。truncated：20 秒（時間上限を区別） |
 | 乱数化 | 質量 ±10%、床の摩擦 ±30%、サーボ剛性 ±15%、行動遅延 0〜1 周期、観測ノイズ、関節角のサーボ分解能（12 bit）での量子化。reset ごとに適用し、公称値から再計算する |
 | 描画 | `human`：MuJoCo の passive viewer に表示し、reset・step ごとに制御周期（20 ms）に合わせて実時間で進める（`biped-sim-check --render`、`biped-eval --render`。#76）。`rgb_array`：画像を返す。描画の有無で力学・観測は変わらない |
-| info | `x_position`・`reward_ctrl` など（`biped-eval` が読む）。`reward_ctrl` は関節の機械的パワーの絶対値の和で、電力ではない。`foot_force`（左右の足裏の法線力 N、T03 の歩数）、`actuator_force_sq_mean`・`actuator_force_abs_max`（制御周期内の物理ステップでの関節トルクの二乗平均・絶対値の最大 N·m、#41）を `biped-t03` が読む |
+| info | `x_position`・`reward_ctrl` など（`biped-eval` が読む）。`reward_ctrl` は関節の機械的パワーの絶対値の和で、電力ではない。`foot_force`（左右の足裏の法線力 N、T03 の歩数）、`actuator_force_sq_mean`・`actuator_force_abs_max`（制御周期内の物理ステップでのアクチュエータ出力の二乗平均・絶対値の最大 N·m。出力の飽和の指標、#41）と、`motor_torque_sq_mean`・`motor_torque_abs_max`（同じ統計の電流相当 `actuator_force − K_EMF·ω`。部品確定ゲートの判定量、ADR-0018）を `biped-t03` が読む |
 
 ## 確認したこと・していないこと
 

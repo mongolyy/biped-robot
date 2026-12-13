@@ -28,7 +28,12 @@ import mujoco
 import numpy as np
 from gymnasium import spaces
 
-from biped.model import LEG_JOINT_NAMES, load_joint_limits, load_model
+from biped.model import (
+    LEG_JOINT_NAMES,
+    load_joint_limits,
+    load_model,
+    motor_torque,
+)
 
 PHYSICS_SUBSTEPS = 10
 SERVO_RESOLUTION_RAD = 2.0 * math.pi / 4096.0  # STS3215 のエンコーダ 12 bit
@@ -397,12 +402,17 @@ class BipedWalkEnv(gym.Env):
         torque_sum = np.zeros(10)
         torque_sq_sum = np.zeros(10)
         torque_abs_max = np.zeros(10)
+        motor_sq_sum = np.zeros(10)
+        motor_abs_max = np.zeros(10)
         for _ in range(PHYSICS_SUBSTEPS):
             mujoco.mj_step(m, d)
             force = d.actuator_force
             torque_sum += force
             torque_sq_sum += force * force
             torque_abs_max = np.maximum(torque_abs_max, np.abs(force))
+            motor = motor_torque(force, d.qvel[self._vadr])
+            motor_sq_sum += motor * motor
+            motor_abs_max = np.maximum(motor_abs_max, np.abs(motor))
         torque = torque_sum / PHYSICS_SUBSTEPS
 
         self._steps += 1
@@ -427,6 +437,10 @@ class BipedWalkEnv(gym.Env):
             # 出力の、制御周期内の二乗平均と絶対値の最大。#41 のトルク推定が読む。
             actuator_force_sq_mean=torque_sq_sum / PHYSICS_SUBSTEPS,
             actuator_force_abs_max=torque_abs_max,
+            # 電流相当のトルク（actuator_force − K_EMF·ω、ADR-0018）の同じ統計。
+            # 部品確定ゲートはこちらで判定し、上の actuator_force は飽和の指標にする。
+            motor_torque_sq_mean=motor_sq_sum / PHYSICS_SUBSTEPS,
+            motor_torque_abs_max=motor_abs_max,
             # 足裏の床からの法線力の合計（N、左・右）。T03 の歩数の数え方が読む。
             foot_force=self._foot_forces(),
             **self._pose_info(),
