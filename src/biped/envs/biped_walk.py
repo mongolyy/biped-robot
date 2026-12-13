@@ -19,6 +19,7 @@ Playground の実装は写していない（reuse-register R02、ADR-0010）。
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -108,15 +109,21 @@ class BipedEnvConfig:
 
 
 class BipedWalkEnv(gym.Env):
-    metadata: ClassVar[dict] = {"render_modes": ["rgb_array"]}
+    # render_fps は制御周期 20 ms に合わせる（test で control_dt と照合する）。
+    metadata: ClassVar[dict] = {
+        "render_modes": ["human", "rgb_array"],
+        "render_fps": 50,
+    }
 
     def __init__(
         self, config: BipedEnvConfig | None = None, render_mode: str | None = None
     ) -> None:
-        if render_mode not in (None, "rgb_array"):
+        if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"unsupported render_mode: {render_mode!r}")
         self.render_mode = render_mode
         self._renderer: mujoco.Renderer | None = None
+        self._viewer = None
+        self._last_frame: float | None = None
         self.config = config or BipedEnvConfig()
         self.config.validate()
         self.model = load_model()
@@ -365,6 +372,8 @@ class BipedWalkEnv(gym.Env):
         d.ctrl[:] = self._target
         mujoco.mj_forward(m, d)
         info = {"command_vx": self._cmd_vx, **self._pose_info()}
+        if self.render_mode == "human":
+            self.render()
         return self._observe(), info
 
     def step(self, action: np.ndarray):
@@ -422,10 +431,20 @@ class BipedWalkEnv(gym.Env):
             foot_force=self._foot_forces(),
             **self._pose_info(),
         )
+        if self.render_mode == "human":
+            self.render()
         return obs, reward, terminated, truncated, info
 
     def render(self):
-        """rgb_array のみ。OpenGL（MUJOCO_GL=egl 等）が使えない環境では失敗する。"""
+        """human は MuJoCo の viewer に表示し、rgb_array は画像を返す。
+
+        human は reset・step から自動で呼ばれ、制御周期に合わせて実時間で進める。
+        ウィンドウを閉じた後は表示せずに計算だけを続ける。どちらも OpenGL が
+        使えない環境（human は表示先、rgb_array は MUJOCO_GL=egl 等）では失敗する。
+        """
+        if self.render_mode == "human":
+            self._render_human()
+            return None
         if self.render_mode != "rgb_array":
             return None
         if self._renderer is None:
@@ -433,7 +452,25 @@ class BipedWalkEnv(gym.Env):
         self._renderer.update_scene(self.data)
         return self._renderer.render()
 
+    def _render_human(self) -> None:
+        if self._viewer is None:
+            import mujoco.viewer  # 表示のときだけ読み込む
+
+            self._viewer = mujoco.viewer.launch_passive(self.model, self.data)
+        if not self._viewer.is_running():
+            return
+        self._viewer.sync()
+        if self._last_frame is not None:
+            wait = self.control_dt - (time.perf_counter() - self._last_frame)
+            if wait > 0:
+                time.sleep(wait)
+        self._last_frame = time.perf_counter()
+
     def close(self) -> None:
+        if self._viewer is not None:
+            self._viewer.close()
+            self._viewer = None
+            self._last_frame = None
         if self._renderer is not None:
             self._renderer.close()
             self._renderer = None

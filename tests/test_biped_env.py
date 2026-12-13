@@ -291,7 +291,80 @@ def test_render_mode_validation():
         biped.envs.ENV_ID, render_mode="rgb_array"
     )  # SB3 の既定。描画は呼ぶまで行わない
     with pytest.raises(ValueError, match="render_mode"):
-        BipedWalkEnv(render_mode="human")
+        BipedWalkEnv(render_mode="ansi")
+
+
+def test_render_fps_matches_control_period():
+    assert BipedWalkEnv.metadata["render_fps"] == pytest.approx(1.0 / _env().control_dt)
+
+
+class _FakeViewer:
+    """mujoco.viewer の passive viewer の代わり（CI ではウィンドウを開けない）。"""
+
+    def __init__(self):
+        self.syncs = 0
+        self.running = True
+        self.closed = False
+
+    def is_running(self):
+        return self.running
+
+    def sync(self):
+        self.syncs += 1
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def fake_viewer(monkeypatch):
+    import mujoco.viewer
+
+    viewers = []
+
+    def launch_passive(model, data):
+        viewers.append(_FakeViewer())
+        return viewers[-1]
+
+    monkeypatch.setattr(mujoco.viewer, "launch_passive", launch_passive)
+    monkeypatch.setattr("biped.envs.biped_walk.time.sleep", lambda _sec: None)
+    return viewers
+
+
+def test_human_render_syncs_viewer_on_reset_and_step(fake_viewer):
+    # gym.make が HumanRendering で包まず、環境自身が表示する（#76）。
+    env = gym.make(biped.envs.ENV_ID, render_mode="human")
+    env.reset(seed=0)
+    for _ in range(3):
+        env.step(env.action_space.sample())
+    assert len(fake_viewer) == 1
+    assert fake_viewer[0].syncs == 4
+    env.close()
+    assert fake_viewer[0].closed
+
+
+def test_human_render_keeps_stepping_after_window_closed(fake_viewer):
+    env = BipedWalkEnv(render_mode="human")
+    env.reset(seed=0)
+    fake_viewer[0].running = False
+    _, _, terminated, truncated, _ = env.step(np.zeros(10))
+    assert fake_viewer[0].syncs == 1
+    assert not (terminated or truncated)
+    env.close()
+
+
+def test_human_render_does_not_change_dynamics(fake_viewer):
+    def roll(render_mode):
+        env = BipedWalkEnv(render_mode=render_mode)
+        obs, _ = env.reset(seed=3)
+        out = [obs]
+        for _ in range(20):
+            obs, *_ = env.step(np.full(10, 0.3))
+            out.append(obs)
+        env.close()
+        return np.array(out)
+
+    np.testing.assert_array_equal(roll(None), roll("human"))
 
 
 def test_info_has_fields_read_by_evaluate():

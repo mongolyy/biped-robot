@@ -139,6 +139,25 @@ def test_evaluate_cli(trained_run, capsys):
     assert saved["eval_seed"] == 3000
 
 
+def test_evaluate_cli_render_requests_human_mode(trained_run, monkeypatch):
+    # ウィンドウは開かず、human モードで環境を作ることだけを確かめる（#76）。
+    import gymnasium as gym
+
+    from biped.evaluate import main
+
+    modes = []
+    real_make = gym.make
+
+    def make(env_id, **kwargs):
+        modes.append(kwargs.get("render_mode"))
+        return real_make(env_id)
+
+    monkeypatch.setattr("biped.evaluate.gym.make", make)
+    args = [str(trained_run), "--episodes", "1", "--eval-seed", "3000", "--render"]
+    assert main(args) == 0
+    assert modes == ["human"]
+
+
 def test_train_cli_smoke(tmp_path, capsys):
     from biped.train import main
 
