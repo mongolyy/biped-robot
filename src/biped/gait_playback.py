@@ -17,7 +17,7 @@ biped.gait の q_ref を自機モデル（力の上限 ±1.912 N·m、ADR-0016�
   含めるため、出力は電圧に相当し、モータの電流（発熱）に比例するのはこの差である【推定】。
   K_EMF は BAM m6 の同定値から計算した 0.591（docs/research/2026-12-actuator-forcerange.md）。
 
-`--damping` は感度を見るための実験用の上書きで、モデルの既定（ADR-0016）は変えない。
+`--damping` は感度を見るための実験用の上書きで、モデルの既定（ADR-0018 の 0.619）は変えない。
 
 使い方:
     uv run python -m biped.gait_playback                       # 既定の 1 条件
@@ -37,15 +37,13 @@ import mujoco
 import numpy as np
 
 from biped.gait import JOINT_ORDER, GaitParams, reference_joints
-from biped.model import LEG_JOINT_NAMES, build_spec
+from biped.model import K_EMF_BAM_M6, LEG_JOINT_NAMES, build_spec
 from biped.torque import PEAK_LIMIT_NM, RMS_LIMIT_NM, STALL_TORQUE_NM
 
 CONTROL_DT = 0.02
 MIN_BASE_HEIGHT = 0.10  # BipedWalkEnv と同じ終了条件
 MIN_UPRIGHT = 0.5
 FIXED_BASE_LIFT_M = 0.1
-# BAM m6（feetech_sts3215_7_4V）の kt²/R [N·m·s/rad]：1.2753202369175398² / 2.753421214375944。
-K_EMF_BAM_M6 = 1.2753202369175398**2 / 2.753421214375944
 
 
 def build_model(fixed_base: bool, damping: float | None = None) -> mujoco.MjModel:

@@ -118,9 +118,32 @@ def test_env_info_has_torque_and_foot_force():
         *_, info = env.step(np.zeros(10))
     assert info["foot_force"].shape == (2,)
     assert np.all(info["foot_force"] > 0)  # 直立で両足が接地
-    sq, peak = info["actuator_force_sq_mean"], info["actuator_force_abs_max"]
-    assert sq.shape == peak.shape == (10,)
-    assert np.all(peak + 1e-12 >= np.sqrt(sq))
+    for key in ("actuator_force", "motor_torque"):
+        sq, peak = info[f"{key}_sq_mean"], info[f"{key}_abs_max"]
+        assert sq.shape == peak.shape == (10,)
+        assert np.all(peak + 1e-12 >= np.sqrt(sq))
+    env.close()
+
+
+@needs_model
+def test_env_motor_torque_is_actuator_force_minus_back_emf(monkeypatch):
+    """制御周期を 1 物理ステップにすると、info の電流相当は最後の状態の
+    actuator_force − K_EMF·ω に一致する。動いている関節では actuator_force と違う。"""
+    from biped.envs import biped_walk
+    from biped.model import K_EMF_BAM_M6
+
+    monkeypatch.setattr(biped_walk, "PHYSICS_SUBSTEPS", 1)
+    env = BipedWalkEnv(t03_env_config("nominal"))
+    env.reset(seed=0)
+    for _ in range(3):
+        *_, info = env.step(np.full(10, 0.5))
+    d = env.data
+    vadr = [env.model.joint(n).dofadr[0] for n in LEG_JOINT_NAMES]
+    motor = d.actuator_force - K_EMF_BAM_M6 * d.qvel[vadr]
+    assert info["motor_torque_abs_max"] == pytest.approx(np.abs(motor))
+    assert info["actuator_force_abs_max"] == pytest.approx(np.abs(d.actuator_force))
+    assert np.any(np.abs(d.qvel[vadr]) > 1e-3)
+    assert not np.allclose(info["motor_torque_abs_max"], info["actuator_force_abs_max"])
     env.close()
 
 
@@ -134,8 +157,10 @@ def test_evaluate_t03_with_zero_policy():
         assert abs(e["distance_m"]) < MIN_DISTANCE_STANDING
         assert not e["success"]
         assert len(e["torque_rms_nm"]) == len(e["torque_peak_nm"]) == 10
-        assert "_torque_sq_sum" not in e
+        assert len(e["motor_torque_rms_nm"]) == len(e["motor_torque_peak_nm"]) == 10
+        assert "_torque_sq_sum" not in e and "_motor_torque_sq_sum" not in e
     assert set(result["torque"]) == set(LEG_JOINT_NAMES)
+    assert set(result["motor_torque"]) == set(LEG_JOINT_NAMES)
     # 10 試行以外は基準を判定しない。暫定値のため総合判定は常に保留。
     assert result["criteria_met"] is None
     assert result["verdict"] == "pending"
@@ -240,6 +265,17 @@ def test_t03_cli_zero_policy_and_torque_cli(tmp_path, capsys):
     assert torque_main([str(out)]) == 0
     text = capsys.readouterr().out
     assert "left_hip_roll" in text and "gate (torque only)" in text
+    assert "電流相当" in text
+
+
+def test_torque_cli_reads_legacy_result_without_motor_torque(tmp_path, capsys):
+    stats = _stats(0.1, 0.2)
+    legacy = {"condition": "nominal", "torque": {"left_knee": stats}}
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    assert torque_main([str(path)]) == 0
+    text = capsys.readouterr().out
+    assert "旧形式" in text and "gate (torque only): pass" in text
 
 
 def test_t03_cli_argument_errors(tmp_path):
@@ -284,6 +320,17 @@ def test_gate_rows_judge_worst_episode_rms_and_peak():
     assert gate_passed([by["ok"]])
     assert not gate_passed([])
     assert "（ストール超）" in format_table(rows)
+    assert all(r["force_peak_nm"] is None and r["saturated"] is None for r in rows)
+
+
+def test_gate_rows_mark_saturation_from_actuator_force():
+    motor = {"a": _stats(0.3, 0.9), "b": _stats(0.3, 0.9)}
+    force = {"a": _stats(0.5, STALL_TORQUE_NM), "b": _stats(0.5, 1.5)}
+    by = {r["joint"]: r for r in gate_rows(motor, force)}
+    # 判定は電流相当で行い、出力の飽和は別に示す。
+    assert by["a"]["rms_ok"] and by["a"]["peak_ok"] and by["a"]["saturated"]
+    assert by["b"]["force_peak_nm"] == pytest.approx(1.5) and not by["b"]["saturated"]
+    assert "（飽和）" in format_table(list(by.values()))
 
 
 def test_estimate_current_is_linear_in_torque():

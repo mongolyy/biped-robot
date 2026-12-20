@@ -11,7 +11,9 @@ from biped.inspect_mjcf import MASS_GROUPS, inspect_model
 from biped.model import (
     FIXED_JOINT_NAMES,
     JOINT_LIMITS_PATH,
+    K_EMF_BAM_M6,
     LEG_JOINT_NAMES,
+    SERVO_DAMPING,
     SERVO_FORCERANGE_NM,
     SERVO_STALL_NM,
     UPSTREAM_SCENE,
@@ -22,6 +24,7 @@ from biped.model import (
     UPSTREAM_SERVO_KP,
     load_joint_limits,
     load_model,
+    motor_torque,
 )
 
 needs_upstream = pytest.mark.skipif(
@@ -219,7 +222,9 @@ def test_yaml_range_overrides_upstream(tmp_path):
 
 @needs_upstream
 def test_servo_constants_stay_on_upstream_7_4v_identification(model):
-    """脚のサーボ定数は流用元の 7.4V 同定値のまま（ADR-0009）。力の上限だけ例外。
+    """脚のサーボ定数は流用元の 7.4V 同定値のまま（ADR-0009）。
+
+    力の上限（ADR-0016）と damping（ADR-0018）は例外で、別のテストで確かめる。
 
     このテストは同定値を保持していることの確認であり、実機トルクの合格ではない。
     """
@@ -227,7 +232,6 @@ def test_servo_constants_stay_on_upstream_7_4v_identification(model):
         assert model.actuator_gainprm[i][0] == pytest.approx(UPSTREAM_SERVO_KP)
         jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
         dof = int(model.jnt_dofadr[jid])
-        assert model.dof_damping[dof] == pytest.approx(UPSTREAM_SERVO_DAMPING)
         assert model.dof_frictionloss[dof] == pytest.approx(UPSTREAM_SERVO_FRICTIONLOSS)
         assert model.dof_armature[dof] == pytest.approx(UPSTREAM_SERVO_ARMATURE)
 
@@ -244,6 +248,29 @@ def test_servo_forcerange_is_7_4v_stall(model, upstream):
         assert upstream.actuator_forcerange[uid] == pytest.approx(
             UPSTREAM_SERVO_FORCERANGE_NM
         )
+
+
+@needs_upstream
+def test_servo_damping_is_bam_m6(model, upstream):
+    """脚の damping は BAM m6 の 0.619（ADR-0018）。流用元は 1.0 のまま。"""
+    assert K_EMF_BAM_M6 == pytest.approx(0.5907, abs=1e-3)
+    # damping = 粘性摩擦 + kt²/R。粘性摩擦の分（BAM m6 で約 0.028）は正であること。
+    assert 0.0 < SERVO_DAMPING - K_EMF_BAM_M6 < 0.05
+    for name in LEG_JOINT_NAMES:
+        dof = int(model.jnt_dofadr[model.joint(name).id])
+        assert model.dof_damping[dof] == pytest.approx(SERVO_DAMPING)
+        assert not np.any(model.dof_dampingpoly[dof])
+        udof = int(upstream.jnt_dofadr[upstream.joint(name).id])
+        assert upstream.dof_damping[udof] == pytest.approx(UPSTREAM_SERVO_DAMPING)
+
+
+def test_motor_torque_subtracts_back_emf():
+    """電流相当のトルクは出力から K_EMF·ω を引いたもの。静止では出力と同じ。"""
+    force = np.array([1.0, -1.0, 0.5])
+    assert motor_torque(force, np.zeros(3)) == pytest.approx(force)
+    qvel = np.array([1.0, -2.0, 0.0])
+    expected = force - K_EMF_BAM_M6 * qvel
+    assert motor_torque(force, qvel) == pytest.approx(expected)
 
 
 @needs_upstream

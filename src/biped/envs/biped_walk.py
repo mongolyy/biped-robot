@@ -11,6 +11,11 @@ Playground の実装は写していない（reuse-register R02、ADR-0010）。
   ノイズを加える。
 - 終了：胴体高さ下限、傾き上限（terminated）。時間上限は truncated。
 - 移植対策：質量・摩擦・サーボ剛性・行動遅延・観測ノイズを reset ごとに乱数化する。
+- 参照モーション（ADR-0017）：``reference`` を与えると、位相と速度指令から参照の
+  関節角 q_ref（``biped.gait``）を求め、関節角の模倣報酬を加える。初期姿勢も参照に
+  合わせる。``residual_scale`` を与えると、行動は参照のまわりの残差になり、目標角は
+  ``clip(q_ref + residual_scale·a)`` となる。観測は変えない。登録する環境は
+  ``ENV_PRESETS``（BipedWalk-v0 は参照なし）。
 
 重みと範囲は暫定で、実機・実測では確かめていない。速度指令の範囲、サーボ剛性の
 ばらつき、遅延は自機の実測後に見直す。
@@ -28,7 +33,13 @@ import mujoco
 import numpy as np
 from gymnasium import spaces
 
-from biped.model import LEG_JOINT_NAMES, load_joint_limits, load_model
+from biped.gait import SHIN_M, THIGH_M, GaitParams, reference_joints
+from biped.model import (
+    LEG_JOINT_NAMES,
+    load_joint_limits,
+    load_model,
+    motor_torque,
+)
 
 PHYSICS_SUBSTEPS = 10
 SERVO_RESOLUTION_RAD = 2.0 * math.pi / 4096.0  # STS3215 のエンコーダ 12 bit
@@ -82,6 +93,13 @@ class BipedEnvConfig:
     noise_gyro: float = 0.05
     noise_joint_pos: float = 0.01
     noise_joint_vel: float = 0.05
+    # 参照モーション（ADR-0017）。None なら模倣しない。
+    reference: GaitParams | None = None
+    w_imitate: float = 0.0
+    # 模倣報酬の許容（関節角の誤差の二乗和、rad²）。exp(−Σe²/幅)。暫定。
+    imitate_width: float = 0.25
+    # 残差行動の幅（rad）。None なら行動は関節の目標角そのもの（従来）。
+    residual_scale: float | None = None
 
     def validate(self) -> None:
         lo, hi = self.command_vx_range
@@ -95,6 +113,7 @@ class BipedEnvConfig:
             "min_base_height",
             "track_filter_sec",
             "heading_width",
+            "imitate_width",
         ):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
@@ -106,6 +125,20 @@ class BipedEnvConfig:
         for name in ("mass_scale", "friction_scale", "kp_scale"):
             if not 0.0 <= getattr(self, name) < 1.0:
                 raise ValueError(f"{name} must be in [0, 1)")
+        if not math.isfinite(self.w_imitate) or self.w_imitate < 0:
+            raise ValueError("w_imitate must be finite and >= 0")
+        if self.reference is None:
+            if self.w_imitate or self.residual_scale is not None:
+                raise ValueError("w_imitate and residual_scale need a reference")
+            return
+        self.reference.validate()
+        # 接地の加点（位相の前半は左だけ接地）と参照の位相・周期をそろえる。
+        if not math.isclose(self.reference.period_sec, self.gait_period_sec):
+            raise ValueError("gait_period_sec must equal reference.period_sec")
+        if self.residual_scale is not None and not (
+            math.isfinite(self.residual_scale) and self.residual_scale > 0
+        ):
+            raise ValueError("residual_scale must be a positive finite number")
 
 
 class BipedWalkEnv(gym.Env):
@@ -175,6 +208,13 @@ class BipedWalkEnv(gym.Env):
         self._last_action = np.zeros(10)
         self._pending: list[np.ndarray] = []
         self._delay = 0
+        self._q_ref: np.ndarray | None = None
+
+    def _reference(self, phase: float) -> np.ndarray:
+        """参照の関節角（可動域で切る）。reference が None なら使わない。"""
+        assert self.config.reference is not None
+        q = reference_joints(phase, self._cmd_vx, self.config.reference)
+        return np.clip(q, self._lo, self._hi)
 
     def _scale_action(self, action: np.ndarray) -> np.ndarray:
         """0 を 0 rad に、±1 を可動域の端に対応させる。"""
@@ -311,6 +351,10 @@ class BipedWalkEnv(gym.Env):
         # 半分を得られるため）。
         want_left = self._phase < 0.5
         gait = float(contact[0] == want_left and contact[1] == (not want_left))
+        imitate = 0.0
+        if self._q_ref is not None:
+            err = d.qpos[self._qadr] - self._q_ref
+            imitate = math.exp(-float(err @ err) / cfg.imitate_width)
         energy = float(np.sum(np.abs(torque * d.qvel[self._vadr])))
         rate = float(np.sum((action - self._last_action) ** 2))
         slip = sum(self._foot_speed(s) for s in (0, 1) if contact[s])
@@ -324,6 +368,7 @@ class BipedWalkEnv(gym.Env):
             + cfg.w_upright * upright
             + cfg.w_alive
             + cfg.w_gait * gait
+            + cfg.w_imitate * imitate
             - cfg.w_energy * energy
             - cfg.w_action_rate * rate
             - cfg.w_slip * slip
@@ -337,6 +382,7 @@ class BipedWalkEnv(gym.Env):
             "gait": gait,
             "heading": heading,
             "straight": straight,
+            "imitate": imitate,
             "yaw_rate_filtered": self._yaw_rate_filtered,
             # evaluate.py が制御コストとして読む。関節の機械的パワーの絶対値の和（W）で、
             # 実機の電力ではない。
@@ -369,6 +415,12 @@ class BipedWalkEnv(gym.Env):
         lo, hi = cfg.command_vx_range
         self._cmd_vx = float(self.np_random.uniform(lo, hi))
         self._phase = float(self.np_random.uniform(0.0, 1.0)) if cfg.randomize else 0.0
+        if cfg.reference is not None:
+            # 参照の姿勢から始める。脚を曲げた分だけ胴体を下げる（足の形の差は無視）。
+            self._q_ref = self._reference(self._phase)
+            d.qpos[self._qadr] = np.clip(self._q_ref + noise, self._lo, self._hi)
+            d.qpos[2] -= THIGH_M + SHIN_M - cfg.reference.leg_height_m
+            self._target = d.qpos[self._qadr].copy()
         d.ctrl[:] = self._target
         mujoco.mj_forward(m, d)
         info = {"command_vx": self._cmd_vx, **self._pose_info()}
@@ -389,7 +441,16 @@ class BipedWalkEnv(gym.Env):
             if len(self._pending) > self._delay
             else self._last_action
         )
-        want = np.clip(self._scale_action(applied), self._lo, self._hi)
+        next_phase = (self._phase + self.control_dt / cfg.gait_period_sec) % 1.0
+        if cfg.reference is not None:
+            # 参照はこの制御周期の終わりの位相で求める（模倣報酬と同じ）。
+            self._q_ref = self._reference(next_phase)
+        if cfg.residual_scale is not None:
+            assert self._q_ref is not None
+            want = self._q_ref + cfg.residual_scale * applied
+        else:
+            want = self._scale_action(applied)
+        want = np.clip(want, self._lo, self._hi)
         self._target = self._target + np.clip(
             want - self._target, -self._max_step, self._max_step
         )
@@ -397,16 +458,21 @@ class BipedWalkEnv(gym.Env):
         torque_sum = np.zeros(10)
         torque_sq_sum = np.zeros(10)
         torque_abs_max = np.zeros(10)
+        motor_sq_sum = np.zeros(10)
+        motor_abs_max = np.zeros(10)
         for _ in range(PHYSICS_SUBSTEPS):
             mujoco.mj_step(m, d)
             force = d.actuator_force
             torque_sum += force
             torque_sq_sum += force * force
             torque_abs_max = np.maximum(torque_abs_max, np.abs(force))
+            motor = motor_torque(force, d.qvel[self._vadr])
+            motor_sq_sum += motor * motor
+            motor_abs_max = np.maximum(motor_abs_max, np.abs(motor))
         torque = torque_sum / PHYSICS_SUBSTEPS
 
         self._steps += 1
-        self._phase = (self._phase + self.control_dt / cfg.gait_period_sec) % 1.0
+        self._phase = next_phase
         upright = float(-self._gravity_body()[2])
         contact = self._foot_contacts()
         reward, info = self._reward(action, torque, contact, upright)
@@ -427,6 +493,10 @@ class BipedWalkEnv(gym.Env):
             # 出力の、制御周期内の二乗平均と絶対値の最大。#41 のトルク推定が読む。
             actuator_force_sq_mean=torque_sq_sum / PHYSICS_SUBSTEPS,
             actuator_force_abs_max=torque_abs_max,
+            # 電流相当のトルク（actuator_force − K_EMF·ω、ADR-0018）の同じ統計。
+            # 部品確定ゲートはこちらで判定し、上の actuator_force は飽和の指標にする。
+            motor_torque_sq_mean=motor_sq_sum / PHYSICS_SUBSTEPS,
+            motor_torque_abs_max=motor_abs_max,
             # 足裏の床からの法線力の合計（N、左・右）。T03 の歩数の数え方が読む。
             foot_force=self._foot_forces(),
             **self._pose_info(),
@@ -474,3 +544,44 @@ class BipedWalkEnv(gym.Env):
         if self._renderer is not None:
             self._renderer.close()
             self._renderer = None
+
+
+# 参照歩容（ADR-0017）。#74 の開ループ再生で、damping 0.619 のもと電流相当のゲートを
+# 満たし転倒しなかった条件の一つ（前進 0.054 m／10 秒、vx 0.1 m/s）。暫定。
+REFERENCE_GAIT = GaitParams(
+    period_sec=1.0,
+    leg_height_m=0.135,
+    step_height_m=0.01,
+    swing_ratio=0.5,
+    foot_x_offset_m=-0.01,
+    sway_rad=-0.15,
+)
+# 登録する環境ごとの BipedEnvConfig の上書き（ADR-0017 の比較）。速度追従は弱めて残す。
+_IMITATE = {
+    "reference": REFERENCE_GAIT,
+    "gait_period_sec": REFERENCE_GAIT.period_sec,
+    "w_imitate": 1.0,
+    "w_track": 0.5,
+}
+ENV_PRESETS: dict[str, dict] = {
+    "BipedWalk-v0": {},
+    "BipedImitate-v0": dict(_IMITATE),
+    "BipedImitateResidual-v0": {**_IMITATE, "residual_scale": 0.25},
+}
+
+
+def preset_config(env_id: str, **overrides) -> BipedEnvConfig:
+    """登録した環境の設定に、overrides（T03 の条件など）を重ねる。"""
+    if env_id not in ENV_PRESETS:
+        raise ValueError(f"unknown biped env: {env_id}")
+    return BipedEnvConfig(**{**ENV_PRESETS[env_id], **overrides})
+
+
+def env_factory(env_id: str):
+    """gymnasium.register の entry_point に渡す生成関数。"""
+    preset_config(env_id)  # 未知の id はここで落とす
+
+    def make(render_mode: str | None = None) -> BipedWalkEnv:
+        return BipedWalkEnv(preset_config(env_id), render_mode=render_mode)
+
+    return make
