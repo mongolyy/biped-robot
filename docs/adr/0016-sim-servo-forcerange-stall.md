@@ -16,7 +16,7 @@
 
 自機モデル（`biped.model`）の脚 10 関節の position アクチュエータの力の上限を、±1.912 N·m（7.4V 版のカタログストール 19.5 kg·cm × 0.0980665）に上書きする。
 
-- kp（9.5）、damping、frictionloss、armature は流用元のまま変えない。（2026-12-13 追記：damping は ADR-0018 で BAM m6 の 0.619 に改めた）
+- kp（9.5）、frictionloss、armature は流用元のまま変えない。damping は ADR-0018 で BAM m6 の 0.619 にする。
 - 流用元のファイル（`third_party/open_duck_mini`）は編集しない。メモリ上の MjSpec で上書きする。
 - ストールは電圧制限時の上限であり、連続定格でもゲートの閾値でもない。ゲート（RMS 0.637 N·m、ピーク 1.339 N·m）は ADR-0009 のまま別に判定する。
 
