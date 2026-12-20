@@ -1,7 +1,7 @@
 # 調査・設計: TAKTによるマルチエージェント開発基盤
 
 - 状態: 保留（ADR-0012 は未着手のため 2026-12-13 に削除し欠番とした。再開する場合は新しい ADR を作成する）
-- 関連: ADR-0012, ADR-0002（サブエージェント導入方針）, ADR-0010（OSS再利用方針）, ADR-0011（GitHub中心の開発プロセスとCodeRabbit）
+- 関連: ADR-0012（欠番）, ADR-0002（サブエージェント導入方針）, ADR-0010（OSS再利用方針）, ADR-0011（GitHub中心の開発プロセスとCodeRabbit）
 
 
 確認日: 2026-12-03 ／ 対象: TAKT v0.78.0（2026-11-30リリース、MIT）
@@ -86,7 +86,7 @@ ADRに限定する。
   `takt run` は1回の実行で1つのassignmentしか使えない [事実] ので、レーンを分けることで、Issueごとのプロバイダー選択をTAKTの標準機能だけで表現できる。
 - **リポジトリ配置**:
   - `takt-ops`（新規の非公開リポジトリ）: 補完スクリプト、systemd unit、`~/.takt/` 設定のテンプレート、運用手順。
-  - `biped-robot` に追加するのは `.takt/config.yaml`・`.takt/runtime.yaml`・`.takt/facets/`・`.takt/workflows/biped-simple.yaml`・`.gitignore`（`.takt/tasks.yaml`、`.takt/runs/` など）と ADR-0012 だけ。
+  - `biped-robot` に追加するのは `.takt/config.yaml`・`.takt/runtime.yaml`・`.takt/facets/`・`.takt/workflows/biped-simple.yaml`・`.gitignore`（`.takt/tasks.yaml`、`.takt/runs/` など）と、採用を記録する新しい番号の ADR だけ。
 - **前提環境**: Node.js ≥ 22.22、Git ≥ 2.38、`gh`、TAKT（`npm i -g takt@0.78.0` でバージョン固定）、`claude`、`codex`。
   WSLでは systemd を有効化する（`/etc/wsl.conf`）。夜間に止まらないよう、Windows側でスリープを無効化する。
 
@@ -325,7 +325,7 @@ provider:
 - 夜間に3〜5件のIssueを流し、ラベル遷移・handoff・cooldown・待機を観察する。
 
 ### Phase 3: biped-robotへの適用（ユーザーの承認後）
-- ADR-0012「TAKTによる自律開発基盤の採用」を作成する。
+- 新しい番号の ADR「TAKTによる自律開発基盤の採用」を作成する（欠番の ADR-0012 は再利用しない）。
 - `.takt/` 設定・facets・`.gitignore` をPRで追加する。
 - 対象はまず `type:docs` と `type:test` に限定し、Projects同期と `lane-split` を有効化する。
 

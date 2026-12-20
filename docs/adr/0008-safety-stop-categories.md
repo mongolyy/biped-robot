@@ -26,3 +26,8 @@
 
 ## 結果
 T05（安全試験）とT09（起動時挙動）で検証する。
+
+## 出典
+- 変更提案 P1（停止カテゴリ）・P4（起動時トルクOFF）・P6（Pi 構成と watchdog）：`docs/requirements/change_proposal_v0.2.md`
+- ADR-0014（watchdog の遮断時間 W2）、ADR-0015（安全監督と制御の2プロセス、決定 7）
+- `docs/design/safety_comms_design.md`（異常ごとのカテゴリ対応と状態遷移）
