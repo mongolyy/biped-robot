@@ -12,7 +12,7 @@
 | 0003 | シミュレーターと強化学習ライブラリ | Accepted | MuJoCo（CPU）＋ Gymnasium ＋ SB3 PPO、自前環境。Playground は保留 |
 | 0004 | Python 3.12 と uv による依存固定 | Accepted | Python 3.12、uv.lock で固定。Pi のランタイムも同じ |
 | 0005 | 自由度構成（12 vs 10） | Accepted | 左右各5自由度の10自由度（Open Duck Mini v2 の脚構成） |
-| 0006 | MCUを周期の主とするUSBシリアル通信 | Superseded（P6） | （Pi が周期の主。ESP32 は採用しない。T04 で確定し、50Hz が不合格なら新しい ADR で判断し直す） |
+| 0006 | MCUを周期の主とするUSBシリアル通信 | Superseded（P6） | （Pi が周期の主。ESP32 は採用しない。T04・T05 で確定し、50Hz が不合格なら新しい ADR で判断し直す） |
 | 0007 | 実機ホストのOS（Windowsネイティブ） | Superseded（P6） | （実機ホストはオンボードの Pi Zero 2W。T04・T05 で確定） |
 | 0008 | 安全停止カテゴリと非常停止回路 | Accepted | Cat0 電源遮断／Cat1 0.5秒以内にトルクOFF／Cat2 姿勢保持。起動時は DISARMED |
 | 0009 | サーボ候補（STS3215 7.4V 版）と部品確定ゲート | Proposed | STS3215 7.4V 版。トルク RMS ≦ ストールの1/3（暫定）、ピーク ≦ 70% などのゲートで確定 |
