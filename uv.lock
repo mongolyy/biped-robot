@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "sys_platform != 'darwin'",
@@ -20,6 +20,7 @@ name = "biped"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "glfw" },
     { name = "gymnasium", extra = ["mujoco"] },
     { name = "pyyaml" },
     { name = "stable-baselines3" },
@@ -38,6 +39,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "glfw", specifier = ">=2.7" },
     { name = "gymnasium", extras = ["mujoco"], specifier = ">=1.4.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "stable-baselines3", specifier = ">=2.8.0" },
