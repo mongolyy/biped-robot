@@ -2,6 +2,16 @@
 
 下半身型二足歩行ロボットの個人開発プロジェクト。概要と開発ルールは [CLAUDE.md](CLAUDE.md)、計画は [docs/wbs.md](docs/wbs.md) を参照。
 
+## 学習済み方策による二足歩行
+
+[![MuJoCoで調整後のロボットが歩く10秒間の動画。下段に移動軌跡を表示](docs/media/ppo-walk.webp)](docs/media/ppo-walk.mp4)
+
+[調整後の歩行動画を見る（MP4・10秒）](docs/media/ppo-walk.mp4)
+
+追加学習したPPO方策で、10秒間に **35歩で1.765 m** 前進しました。終了時の横ずれは **5.3 cm** で、転倒はありませんでした。
+
+MuJoCoの公称条件（seed 1000）での1試行です。電流相当トルクの推定ピークは1.342 N·mで、実機向けの目安（1.339 N·m）をわずかに超えています。
+
 ## まず10秒歩かせる（学習済みファイル不要）
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、WSL2 Ubuntu または Linux でこの版のプロジェクト直下から実行します。配布用ZIPには歩行に必要なモデルを同梱しています。Gitで取得した場合だけ、先に `git submodule update --init third_party/open_duck_mini` を実行してください。
