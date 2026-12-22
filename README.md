@@ -12,6 +12,8 @@
 
 MuJoCoの公称条件（seed 1000）での1試行です。電流相当トルクの推定ピークは1.342 N·mで、実機向けの目安（1.339 N·m）をわずかに超えています。
 
+[歩行から停止するデモの実行方法と検証結果](docs/test/walk-stop.md)（推奨版の重みが必要）
+
 ## まず10秒歩かせる（学習済みファイル不要）
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、WSL2 Ubuntu または Linux でこの版のプロジェクト直下から実行します。配布用ZIPには歩行に必要なモデルを同梱しています。Gitで取得した場合だけ、先に `git submodule update --init third_party/open_duck_mini` を実行してください。
