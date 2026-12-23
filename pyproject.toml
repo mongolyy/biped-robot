@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Biped robot simulation and reinforcement learning"
 requires-python = ">=3.12"
 dependencies = [
+    "glfw>=2.7",
     "gymnasium[mujoco]>=1.4.0",
     "pyyaml>=6.0.4",
     "stable-baselines3>=2.8.0",
@@ -13,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 biped-sim-check = "biped.sim_check:main"
+biped-walk = "biped.walk:main"
 biped-train = "biped.train:main"
 biped-eval = "biped.evaluate:main"
 biped-t03 = "biped.t03:main"

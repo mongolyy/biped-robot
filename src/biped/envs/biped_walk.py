@@ -293,7 +293,7 @@ class BipedWalkEnv(gym.Env):
                     contact[side] = True
         return contact
 
-    def _foot_forces(self) -> np.ndarray:
+    def foot_forces(self) -> np.ndarray:
         """左右の足と床の接触の法線力の合計（N）。"""
         forces = np.zeros(2)
         d = self.data
@@ -498,7 +498,7 @@ class BipedWalkEnv(gym.Env):
             motor_torque_sq_mean=motor_sq_sum / PHYSICS_SUBSTEPS,
             motor_torque_abs_max=motor_abs_max,
             # 足裏の床からの法線力の合計（N、左・右）。T03 の歩数の数え方が読む。
-            foot_force=self._foot_forces(),
+            foot_force=self.foot_forces(),
             **self._pose_info(),
         )
         if self.render_mode == "human":
