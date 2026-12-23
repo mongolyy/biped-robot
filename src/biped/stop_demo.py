@@ -129,7 +129,7 @@ def make_env(condition, ticks):
     return BipedWalkEnv(config)
 
 
-def display(env, policy, seed, ticks):
+def display(env, policy, seed, ticks, remote=None):
     import glfw
     import mujoco
 
@@ -163,7 +163,12 @@ def display(env, policy, seed, ticks):
 
             def show(e, elapsed):
                 model, data = e.model, e.data
+                nonlocal stop
                 glfw.poll_events()
+                if remote and (
+                    remote.should_stop(elapsed) or glfw.window_should_close(window)
+                ):
+                    stop = True
                 if glfw.window_should_close(window):
                     return stop
                 # ソフトウェア描画で遅れた場合も物理更新は省略しない。
@@ -196,12 +201,28 @@ def main():
     p.add_argument("--condition", choices=["nominal", "randomized"], default="nominal")
     p.add_argument("--stop-at", type=float, default=10.0)
     p.add_argument("--headless", action="store_true")
+    p.add_argument("--phone", metavar="LAN_IP", help="スマホ操作用のPCのIPアドレス")
     args = p.parse_args()
     if not 0 <= args.stop_at <= 60:
         p.error("停止時刻は 0〜60 秒で指定してください")
     ticks = round(args.stop_at * 50)
     predict = load_policy(args.model)
     with make_env(args.condition, ticks) as env:
+        if args.phone:
+            from biped.phone import serve
+
+            def play(remote):
+                if not args.headless:
+                    return display(env, predict, args.seed, ticks, remote)
+                start = time.monotonic()
+
+                def show(e, elapsed):
+                    time.sleep(max(0, start + e.data.time - time.monotonic()))
+                    return remote.should_stop(elapsed)
+
+                return run(env, predict, args.seed, ticks, show)
+
+            return serve(args.phone, play)
         if args.headless:
             result = run(env, predict, args.seed, ticks)
         else:
