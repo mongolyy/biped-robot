@@ -1,6 +1,13 @@
 import numpy as np
+import pytest
 
+from biped.model import UPSTREAM_SCENE
 from biped.stop_demo import CENTER, StopController, make_env, run
+
+needs_model = pytest.mark.skipif(
+    not UPSTREAM_SCENE.exists(),
+    reason="third_party/open_duck_mini が未取得。停止デモの物理シミュレーションにはモデルが必要",
+)
 
 
 def test_latched_stop():
@@ -19,6 +26,7 @@ def test_latched_stop():
     np.testing.assert_allclose(hold, 0.8 * CENTER)
 
 
+@needs_model
 def test_stop_before_first_step():
     with make_env("nominal", 0) as env:
         result = run(env, None, 1000, 0)
@@ -26,6 +34,7 @@ def test_stop_before_first_step():
         assert abs(env.data.time - 5) < 1e-6
 
 
+@needs_model
 def test_early_stop():
     with make_env("nominal", 500) as env:
         result = run(
