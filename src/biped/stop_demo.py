@@ -202,7 +202,15 @@ def main():
     p.add_argument("--stop-at", type=float, default=10.0)
     p.add_argument("--headless", action="store_true")
     p.add_argument("--phone", metavar="LAN_IP", help="スマホ操作用のPCのIPアドレス")
+    p.add_argument(
+        "--phone-tls",
+        nargs=2,
+        metavar=("CERT", "KEY"),
+        help="スマホの音声認識用に HTTPS で配信する（PEM 証明書と鍵）",
+    )
     args = p.parse_args()
+    if args.phone_tls and not args.phone:
+        p.error("--phone-tls には --phone が必要です")
     if not 0 <= args.stop_at <= 60:
         p.error("停止時刻は 0〜60 秒で指定してください")
     ticks = round(args.stop_at * 50)
@@ -222,7 +230,7 @@ def main():
 
                 return run(env, predict, args.seed, ticks, show)
 
-            return serve(args.phone, play)
+            return serve(args.phone, play, args.phone_tls)
         if args.headless:
             result = run(env, predict, args.seed, ticks)
         else:
