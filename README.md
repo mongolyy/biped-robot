@@ -113,3 +113,7 @@ uv run biped-eval runs/my_walk --episodes 1 --render
 | tests/ | pytest |
 | docs/ | 要件・設計・ADR・調査・試験・WBS |
 | third_party/open_duck_mini | Open Duck Mini の submodule（ADR-0010）。記録は docs/research/reuse-register.md |
+
+## 日本語会話の試作
+
+[Muse Spark と会話し、画面で二足モデルの動作を確認する](scripts/muse/README.md)（実機未接続、初期設定は定型応答）

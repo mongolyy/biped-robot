@@ -82,6 +82,8 @@
 
 ## 開発プロセス
 
+- プログラムを変更した場合は必ず PR を作成する。同じ変更の PR が開いている場合はその PR を更新する。
+
 詳細は docs/development_process.md と ADR-0011 に従う。
 
 - タスクは GitHub Issues、開発フェーズは Milestones、進捗は GitHub Projects で管理する。WBSと二重管理しない。
