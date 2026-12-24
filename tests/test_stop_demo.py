@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from biped.model import UPSTREAM_SCENE
+from biped.phone import Remote
 from biped.stop_demo import CENTER, StopController, make_env, run
 
 needs_model = pytest.mark.skipif(
@@ -43,3 +44,20 @@ def test_early_stop():
         assert result["stopped"]
         assert result["command_s"] < 0.25
         assert abs(env.data.time - result["command_s"] - 5) < 1e-6
+
+
+@needs_model
+def test_phone_stop_in_simulation():
+    remote = Remote()
+    remote.command("walk", 0)
+
+    def show(env, elapsed):
+        if env.data.time >= 0.2:
+            remote.command("stop", 1)
+        return remote.should_stop(elapsed)
+
+    with make_env("nominal", 500) as env:
+        result = run(env, lambda _: np.zeros(10), 1000, 500, show)
+    remote.finish(result)
+    assert 0.2 <= result["command_s"] < 0.25
+    assert remote.state == "静止確認済み"
