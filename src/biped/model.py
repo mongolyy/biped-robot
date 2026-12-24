@@ -6,6 +6,7 @@ NOTICE は無い）。読み込んだモデルに対し、次の変更だけを�
 
 - 頭部系（首・頭 4 関節、アンテナ 2 関節）の関節とアクチュエータを除く。
   body は親に固定され、質量・慣性・形状はそのまま残る（同等質量のダミー）。
+  正面に Waveshare 1.54 インチを描画する。質量の再配分は指定時のみ。
   この質量は流用元スライサの推定であり、自機の実測質量ではない。
 - 脚 10 関節の可動域を `configs/joint_limits.yaml`（正本、値は暫定）で上書きする。
   位置指令の ctrlrange は流用元の inheritrange により可動域に従う。
@@ -146,9 +147,49 @@ def motor_torque(actuator_force: np.ndarray, qvel: np.ndarray) -> np.ndarray:
     return actuator_force - K_EMF_BAM_M6 * qvel
 
 
+def _add_display(spec: mujoco.MjSpec, display_mass_g: float) -> None:
+    """固定ダミーの一部を基板位置に移す感度試験。0 g は描画のみ。"""
+    head = spec.body("head_assembly")
+    _require_finite("waveshare", "display_mass_g", display_mass_g)
+    mass = display_mass_g / 1000
+    if not 0 <= mass < head.mass:
+        raise ValueError(
+            "display_mass_g must be nonnegative and below head_assembly mass"
+        )
+    # 残るダミーは同じ形状・重心で密度だけを下げる。首とアンテナは変えない。
+    head.inertia[:] *= 1 - mass / head.mass
+    head.mass -= mass
+
+    # head マーカー基準で +X が前。筐体前端 x=95 mm に厚さ仮定 6 mm の基板を配置。
+    panel = spec.body("head").add_body(name="waveshare_154", pos=[0.098, 0, -0.032])
+
+    def box(name, pos_mm, size_mm, color, mass_kg=0.0):
+        panel.add_geom(
+            name=name,
+            type=mujoco.mjtGeom.mjGEOM_BOX,
+            pos=np.array(pos_mm) / 1000,
+            size=np.array(size_mm) / 2000,
+            rgba=[*color, 1],
+            mass=mass_kg,
+            contype=0,
+            conaffinity=0,
+        )
+
+    # 質量と慣性は一様な直方体に集約する。表示面とアイコンは描画専用。
+    box("waveshare_board", [0, 0, 0], [6, 50, 35], [0.06, 0.11, 0.17], mass)
+    box("waveshare_lcd", [3.25, 0, 0], [0.5, 27.72, 27.72], [0.015, 0.025, 0.045])
+    cyan = [0.13, 0.95, 1.0]
+    for side in (-1, 1):
+        box(f"eye_{side}", [3.6, side * 6, 3], [0.2, 3, 6], cyan)
+        box(f"smile_{side}", [3.6, side * 4, -4], [0.2, 2, 2], cyan)
+    box("smile", [3.6, 0, -6], [0.2, 6, 2], cyan)
+
+
 def build_spec(
     scene: Path = UPSTREAM_SCENE,
     limits_path: Path = JOINT_LIMITS_PATH,
+    *,
+    display_mass_g: float = 0.0,
 ) -> mujoco.MjSpec:
     """流用元から自機の MjSpec を作る。"""
     spec = mujoco.MjSpec.from_file(str(scene))
@@ -158,6 +199,7 @@ def build_spec(
     _apply_joint_limits(spec, load_joint_limits(limits_path))
     _apply_servo_forcerange(spec)
     _apply_servo_damping(spec)
+    _add_display(spec, display_mass_g)
     spec.body("base").add_freejoint()
     return spec
 
@@ -165,8 +207,10 @@ def build_spec(
 def load_model(
     scene: Path = UPSTREAM_SCENE,
     limits_path: Path = JOINT_LIMITS_PATH,
+    *,
+    display_mass_g: float = 0.0,
 ) -> mujoco.MjModel:
-    return build_spec(scene, limits_path).compile()
+    return build_spec(scene, limits_path, display_mass_g=display_mass_g).compile()
 
 
 def main() -> None:

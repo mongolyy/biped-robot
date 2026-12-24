@@ -327,3 +327,35 @@ def test_feet_collide_with_floor(model):
                 )
             )
     assert touching & {"foot_assembly", "foot_assembly_2"}
+
+
+@needs_upstream
+def test_waveshare_geometry_and_mass_transfer(model):
+    shifted = load_model(display_mass_g=15)
+    assert model.body("waveshare_154").mass[0] == 0
+    panel = shifted.body("waveshare_154")
+    assert panel.mass[0] == pytest.approx(0.015)
+    assert panel.jntnum[0] == 0
+    assert shifted.nu == model.nu == 10
+    assert shifted.body_mass.sum() == pytest.approx(model.body_mass.sum())
+    before, after = model.body("head_assembly"), shifted.body("head_assembly")
+    assert after.mass[0] == pytest.approx(before.mass[0] - 0.015)
+    assert after.inertia == pytest.approx(before.inertia * after.mass / before.mass)
+    assert np.all(panel.inertia > 0)
+    geoms = shifted.geom_bodyid == panel.id
+    assert not shifted.geom_contype[geoms].any()
+    assert not shifted.geom_conaffinity[geoms].any()
+    assert shifted.geom("waveshare_board").size * 2000 == pytest.approx([6, 50, 35])
+    lcd = shifted.geom("waveshare_lcd")
+    assert lcd.size[1:] * 2000 == pytest.approx([27.72, 27.72])
+    data = mujoco.MjData(shifted)
+    mujoco.mj_forward(shifted, data)
+    assert data.geom_xpos[lcd.id, 0] > data.xpos[panel.id, 0] > data.xipos[after.id, 0]
+    assert data.geom_xpos[lcd.id, 1] == pytest.approx(data.body("head").xpos[1])
+
+
+@needs_upstream
+@pytest.mark.parametrize("mass", [-1, float("nan"), float("inf"), 353])
+def test_invalid_display_mass(mass):
+    with pytest.raises(ValueError, match="display_mass_g"):
+        load_model(display_mass_g=mass)
