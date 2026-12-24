@@ -25,5 +25,6 @@
 | 0016 | 自機モデルのサーボの力の上限を 7.4V 版ストールにする | Accepted | 脚の position アクチュエータの力の上限を ±1.912 N·m に上書き |
 | 0017 | 歩行の学習に参照モーションと模倣報酬を導入する | Accepted | 自前の歩容生成器の参照＋模倣報酬。残差行動は比較して決める |
 | 0018 | サーボモデルの damping を BAM m6 にそろえ、ゲートのトルクを電流相当で測る | Accepted | 脚の damping を 0.619 に上書き。ゲートは電流相当 `actuator_force − 0.591·ω` で判定。T08 まで暫定 |
+| 0019 | [会話と動作のプレビューを PC に限定する](0019-muse-preview.md) | Proposed | Muse Spark の提案は確認後に画面上でのみ再生 |
 
 状態：Proposed → Accepted / Rejected（ファイルは削除し欠番にする） → （置き換え時）Superseded by NNNN。ADR 以外の承認（変更提案）で置き換えた場合は Superseded（提案ID）（ADR-0001 の例外）
