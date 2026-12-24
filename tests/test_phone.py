@@ -1,11 +1,14 @@
 import json
+import shutil
+import subprocess
 import threading
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
 
-from biped.phone import Remote, server
+from biped.phone import PAGE, Remote, server
 
 
 def test_controls():
@@ -40,3 +43,16 @@ def test_controls():
             assert remote.should_stop(0)
         finally:
             http.shutdown()
+
+
+@pytest.mark.skipif(
+    not shutil.which("node"), reason="音声入力のテストには Node.js が必要"
+)
+def test_voice_commands():
+    script = PAGE.split(b"<script>", 1)[1].split(b"</script>", 1)[0]
+    subprocess.run(
+        ["node", Path(__file__).with_name("phone_voice.cjs")],
+        input=script,
+        check=True,
+        timeout=10,
+    )

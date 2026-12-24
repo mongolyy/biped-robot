@@ -2,49 +2,43 @@
 
 import json
 import secrets
+import ssl
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-PAGE = """<!doctype html><html lang="ja"><meta charset="utf-8">
+PAGE = (
+    """<!doctype html><html lang="ja"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>歩行リモコン</title>
 <style>
-body{background:#102331;color:white;font:18px system-ui;margin:10vh auto;width:min(90%,420px)}
+body{background:#102331;color:white;font:18px system-ui;margin:4vh auto;width:min(90%,420px)}
 small{color:#8be3ca;letter-spacing:.12em}
-button{width:100%;border:none;border-radius:18px;padding:26px;margin:8px 0;
+button{width:100%;border:none;border-radius:18px;padding:18px;margin:8px 0;
 font:bold 26px system-ui;color:#102331;background:#80e7c7;touch-action:manipulation}
 #stop{background:#ff9986}button:disabled{opacity:.35}
+#mic,form button{font-size:18px;padding:12px;background:#d9eafa}
+#mic[aria-pressed=true]{background:#ffe19b}
+input{font:inherit;padding:10px;width:100%;box-sizing:border-box}
+details,summary{margin:12px 0}small{font-size:14px;letter-spacing:.04em}
 </style>
 <small>MUJOCO / SIMULATION</small><h1>歩行リモコン</h1>
 <p role="status" id="state">接続中…</p>
 <button disabled id="walk">歩く</button><button disabled id="stop">止まる</button>
+<p>「歩いて」「止まって」と話してください。</p>
+<button id="mic" aria-pressed="false">音声入力をオン</button>
+<p role="status" id="feedback"></p>
+<small>音声がブラウザ提供元に送信される場合があります。</small>
+<details id="fallback"><summary>キーボードの音声入力で操作</summary>
+<form id="dictation"><label for="phrase">キーボードのマイクで話し、送信してください。</label>
+<input id="phrase" maxlength="40" autocomplete="off" required>
+<button type="submit">指示を送信</button></form></details>
 <p>停止後は初期姿勢からやり直します。<br>実機の非常停止には使えません。</p>
-<script>
-const walkBtn=document.querySelector('#walk'), stopBtn=document.querySelector('#stop'),
-statusLine=document.querySelector('#state');
-let trial=0, serial=0;
-async function send(action){
- const id=++serial;
- try{
- const res=await fetch(action+'/'+trial,{method:'POST',headers:{'X-Demo':'1'},
- signal:AbortSignal.timeout(1500)});
- if(!res.ok)throw Error();
- const data=await res.json();
- if(id!==serial)return;
- trial=data.trial;
- statusLine.textContent=data.state;
- walkBtn.disabled=!data.ready;
- stopBtn.disabled=data.state!=='歩行中';
- }catch{
- if(id===serial){statusLine.textContent='通信できません。PCを確認してください';walkBtn.disabled=true;}
- }
-}
-walkBtn.onclick=()=>{walkBtn.disabled=true;send('walk')};
-stopBtn.onclick=()=>send('stop');
-async function poll(){await send('status');setTimeout(poll,400)}
-poll();
-</script></html>""".encode()
+<script>""".encode()
+    + Path(__file__).with_name("phone.js").read_bytes()
+    + b"</script></html>"
+)
 
 
 class Remote:
@@ -85,8 +79,17 @@ class Remote:
             self.ready = True
 
 
-def server(address, remote):
+def server(address, remote, tls=None):
     prefix = "/" + secrets.token_urlsafe(18) + "/"
+
+    class PhoneServer(ThreadingHTTPServer):
+        def finish_request(self, request, client_address):
+            if not tls:
+                return super().finish_request(request, client_address)
+            # TLS ハンドシェイク中も別の接続で停止指示を受け付ける。
+            request.settimeout(5)
+            with tls.wrap_socket(request, server_side=True) as secure:
+                super().finish_request(secure, client_address)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -121,15 +124,20 @@ def server(address, remote):
                 json.dumps(remote.command(action, int(trial))).encode(),
             )
 
-    return ThreadingHTTPServer(address, Handler), prefix
+    return PhoneServer(address, Handler), prefix
 
 
-def serve(host, play):
+def serve(host, play, cert_key=None):
+    tls = None
+    if cert_key:
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(*cert_key)
+    scheme = "https" if tls else "http"
     remote = Remote()
-    http, path = server((host, 8765), remote)
+    http, path = server((host, 8765), remote, tls)
     with http:
         threading.Thread(target=http.serve_forever, daemon=True).start()
-        print(f"スマホで開く: http://{host}:8765{path}", flush=True)
+        print(f"スマホで開く: {scheme}://{host}:8765{path}", flush=True)
         try:
             while True:
                 with remote.lock:
