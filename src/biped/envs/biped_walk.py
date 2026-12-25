@@ -149,7 +149,11 @@ class BipedWalkEnv(gym.Env):
     }
 
     def __init__(
-        self, config: BipedEnvConfig | None = None, render_mode: str | None = None
+        self,
+        config: BipedEnvConfig | None = None,
+        render_mode: str | None = None,
+        *,
+        display_mass_g: float = 0.0,
     ) -> None:
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"unsupported render_mode: {render_mode!r}")
@@ -159,7 +163,7 @@ class BipedWalkEnv(gym.Env):
         self._last_frame: float | None = None
         self.config = config or BipedEnvConfig()
         self.config.validate()
-        self.model = load_model()
+        self.model = load_model(display_mass_g=display_mass_g)
         self.data = mujoco.MjData(self.model)
         self.control_dt = self.model.opt.timestep * PHYSICS_SUBSTEPS
 

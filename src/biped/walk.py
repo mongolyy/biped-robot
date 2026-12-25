@@ -124,8 +124,17 @@ def render_walk(env: BipedWalkEnv) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--render", action="store_true", help="追従カメラで歩行を表示")
+    parser.add_argument(
+        "--display-mass-g",
+        type=float,
+        default=0.0,
+        help="固定頭部から液晶位置へ移す質量 [g]。既定は 0（描画のみ）",
+    )
     args = parser.parse_args(argv)
-    with BipedWalkEnv() as env:
+    with BipedWalkEnv(display_mass_g=args.display_mass_g) as env:
+        print(
+            f"Waveshare 1.54 型　頭部からの再配分 {args.display_mass_g:g} g　総質量 {env.model.body_mass.sum():.4f} kg"
+        )
         result = render_walk(env) if args.render else walk(env)
     print(
         (
