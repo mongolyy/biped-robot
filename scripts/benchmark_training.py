@@ -1,4 +1,4 @@
-"""WSL2/Linux 上の学習コマンドの経過時間とプロセス群の RSS を記録する。"""
+"""WSL2/Linux・macOS 上の学習コマンドの経過時間とプロセス群の RSS を記録する。"""
 
 import argparse
 import json
@@ -11,6 +11,21 @@ from pathlib import Path
 
 
 def group_rss_kib(group):
+    # macOS には /proc が無い。Linux は過去の記録（T07）と同じ測り方を保つ。
+    if sys.platform == "darwin":
+        return group_rss_kib_ps(group)
+    return group_rss_kib_proc(group)
+
+
+def group_rss_kib_ps(group):
+    output = subprocess.run(
+        ["ps", "-A", "-o", "pgid=,rss="], capture_output=True, check=True, text=True
+    ).stdout
+    rows = (line.split() for line in output.splitlines())
+    return sum(int(rss) for pgid, rss in rows if int(pgid) == group)
+
+
+def group_rss_kib_proc(group):
     total = 0
     for path in Path("/proc").glob("[0-9]*/stat"):
         try:
